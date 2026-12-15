@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Life Foundry | モーションプレビュー</title>
+<style>
+:root{color-scheme:dark;--panel:rgba(12,18,25,.93);--line:#394652;--accent:#b8dfc9;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;color:#edf1f4}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101720}
+#stage{width:100%;height:100vh;height:100dvh;position:relative;overflow:hidden;overscroll-behavior:contain}
+#stage,#stage *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#stage input[type=number]{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-drag:none;outline:0}
+.panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:0 4px 24px #0005;padding:10px;max-width:calc(100% - 24px)}
+#generatePanel{top:calc(12px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));width:340px}
+#motionPanel{left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:690px}
+summary{cursor:pointer;font-size:14px;font-weight:650;touch-action:manipulation}
+h1{font-size:16px;margin:0 0 7px;letter-spacing:.04em}
+small,.muted{color:#aab9c6;font-size:11px}
+#specimen{font-size:12px;color:#d3e8db;overflow-wrap:anywhere}
+label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:#c7d0d8;min-width:0}
+.row{display:flex;align-items:flex-end;gap:7px;margin-top:7px}
+.row>*{flex:1;min-width:0}
+button,select,input[type=number]{height:34px;border:1px solid #465565;border-radius:5px;background:#202a34;color:#f3f5f7;padding:4px 7px;font:inherit;font-size:13px;touch-action:manipulation;min-width:0;width:100%}
+button{cursor:pointer;font-weight:650}
+button.primary{background:#afd8c0;color:#10251a;border-color:#afd8c0}
+button:disabled,select:disabled,input:disabled{opacity:.48;cursor:default}
+input[type=range]{width:100%;margin:0;accent-color:#abd4bd;touch-action:none;height:25px}
+input[type=checkbox]{accent-color:#abd4bd}
+.time{font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap;align-self:center;text-align:right;flex:0 0 84px}
+.check{flex-direction:row;align-items:center;align-self:center;flex:0 1 92px;white-space:nowrap;font-size:12px}
+#message{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;background:#0c121bd9;border-radius:10px;padding:14px 23px;max-width:90%;font-size:14px}
+#message[hidden]{display:none}
+progress{width:180px;max-width:100%;accent-color:#afd8c0}
+#meta{position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));background:#111b24cf;padding:7px 10px;border-radius:6px;text-align:right;font-size:11px;color:#b9c5ce;pointer-events:none}
+#status{margin-top:6px;min-height:14px;font-size:11px;color:#c9d6d0;overflow-wrap:anywhere}
+#status.error{color:#ffb8a3}
+@media(max-width:620px){
+#generatePanel{width:calc(100% - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));padding:8px;top:calc(6px + env(safe-area-inset-top));left:calc(6px + env(safe-area-inset-left));max-width:calc(100% - 12px)}
+#meta{top:auto;bottom:calc(166px + env(safe-area-inset-bottom));right:8px}
+#motionPanel{bottom:calc(6px + env(safe-area-inset-bottom));width:calc(100% - 12px);max-width:calc(100% - 12px);padding:8px}
+.row{gap:5px;margin-top:5px}
+button,select,input[type=number]{height:38px;font-size:12px}
+h1{font-size:14px}
+#details .muted{display:none}
+}
+@media(max-height:540px) and (min-width:621px){#generatePanel{width:286px;padding:8px}#motionPanel{width:min(690px,calc(100% - 24px));padding:7px}}
+</style>
+</head>
+<body>
+<main id="stage" aria-label="Life Foundry 3Dモーションプレビュー">
+<canvas id="unity-canvas" tabindex="0" aria-label="生成されたモンスターの3D表示"></canvas>
+<section class="panel" id="generatePanel" aria-label="個体生成">
+<h1>Life Foundry <small>Unity / C#</small></h1>
+<div id="specimen">モンスター生成エンジン</div>
+<details id="details" open>
+<summary>個体を生成</summary>
+<div class="row">
+<label>種類<select id="mode"><option value="founder">始祖</option><option value="cross">配合候補</option></select></label>
+<label>親A / 始祖<select id="parentA"></select></label>
+<label>個体差<select id="variety"><option value="0">A</option><option value="1">B</option><option value="2">C</option></select></label>
+</div>
+<div class="row" id="crossRow">
+<label>親B<select id="parentB"></select></label>
+<label>seed<input id="seed" type="number" min="0" max="4294967295" step="1" value="20309"></label>
+<label>候補 (1–36)<input id="candidate" type="number" min="1" max="36" step="1" value="18"></label>
+</div>
+<div class="row">
+<label>体格<input id="size" type="number" min=".5" max="1.6" step=".1" value=".9"></label>
+<label>成熟<input id="maturity" type="number" min="0" max="1" step=".01" value=".48"></label>
+<button id="generate" class="primary" disabled>生成する</button>
+</div>
+</details>
+<div id="status" role="status">Unity 起動中</div>
+</section>
+<div id="meta">Motion review<br>軽量表面 / C#実動作</div>
+<div class="panel" id="motionPanel" aria-label="モーション操作">
+<div class="row" style="margin-top:0">
+<button id="play" disabled style="flex:0 0 70px">再生</button>
+<label>モーション<select id="clip" disabled><option>起動中</option></select></label>
+<label style="flex:0 0 75px">速度<select id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+<label class="check"><input id="follow" type="checkbox" checked>追従</label>
+</div>
+<div class="row" style="align-items:center">
+<input type="range" id="time" min="0" max="4.5" step=".01" value="0" aria-label="再生時刻" disabled>
+<span id="timeText" class="time">0.00 / 4.50s</span>
+</div>
+<div class="row" style="align-items:center">
+<label>水平回転<input type="range" id="yaw" min="-180" max="180" step="1" value="-22"></label>
+<label>俯角<input type="range" id="pitch" min="-30" max="80" step="1" value="12"></label>
+<label>拡大<input type="range" id="zoom" min=".5" max="4" step=".05" value="1.35"></label>
+<button id="reset" style="flex:0 0 67px">リセット</button>
+</div>
+</div>
+<div id="message"><div id="loadingText">Unity WebGL を読み込み中</div><progress id="progress" max="1" value="0"></progress></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const canvas=$("unity-canvas"), stage=$("stage");
+const families=["hound","plume","coil","tide","chitin","shell","veil","sentinel","bloom","drake"];
+const names=["四足獣","鳥","蛇","水棲","昆虫","甲殻類","軟体","二足","植物","飛膜竜"];
+const clipNames={Idle:"待機",Walk:"歩行",Flare:"威嚇・攻撃動作",Flexion:"器官屈伸",Flight:"飛行",Recoil:"反動",Circuit:"離着陸",Turn:"方向転換"};
+for(const id of ["parentA","parentB"])families.forEach((s,i)=>$(id).add(new Option(names[i],i)));
+$("parentA").value="9";$("parentB").value="5";
+let instance=null, state=null, draggingTime=false;
+let pointer=null, lastX=0,lastY=0;
+function send(method,value){if(instance)instance.SendMessage("MotionPreview",method,String(value));}
+function mode(){const cross=$("mode").value==="cross";for(const e of $("crossRow").querySelectorAll("input,select"))e.disabled=!cross;$("crossRow").style.display=cross?"flex":"none";}
+$("mode").onchange=mode;mode();
+function status(text,error=false){$("status").textContent=text;$("status").classList.toggle("error",error);}
+function sync(){
+ if(!state)return;
+ const disabled=!instance||state.busy;
+ $("generate").disabled=disabled;
+ $("clip").disabled=disabled||!state.clips.length;
+ $("play").disabled=disabled||!state.clips.length;
+ $("time").disabled=disabled||!state.clips.length;
+ $("specimen").textContent=state.specimen||"モンスター生成エンジン";
+ if(state.busy){status("C#で個体を生成中");$("message").hidden=false;$("loadingText").textContent="DNAから身体を生成中";$("progress").hidden=true;}
+ else {$("message").hidden=true;status(state.error||"生成済み / 操作できます",!!state.error);}
+ if([...$("clip").options].map(o=>o.value).join(",")!==state.clips.join(",")){
+   $("clip").replaceChildren(...state.clips.map(c=>new Option(clipNames[c]||c,c)));
+ }
+ $("clip").value=state.clip;$("play").textContent=state.playing?"停止":"再生";
+ $("time").max=state.duration;
+ if(!draggingTime)$("time").value=state.time;
+ $("timeText").textContent=Number($("time").value).toFixed(2)+" / "+state.duration.toFixed(2)+"s";
+ $("meta").textContent=state.triangles.toLocaleString()+" tris · "+Math.round(state.fps)+" fps";
+}
+window.LFPreviewReport=raw=>{try{state=JSON.parse(raw);window.LFPreviewState=state;sync();}catch(e){status("State error: "+e.message,true);}};
+$("generate").onclick=()=>{
+ const read=id=>Number($(id).value);
+ for(const id of ["seed","candidate","size","maturity"])if(!$(id).checkValidity()&&!$(id).disabled){$(id).reportValidity();return;}
+ send("Generate",JSON.stringify({parentA:read("parentA"),parentB:read("parentB"),variety:read("variety"),cross:$("mode").value==="cross",
+   seed:read("seed"),candidate:read("candidate")-1,size:read("size"),maturity:read("maturity")}));
+ if(innerWidth<=620)$("details").open=false;
+};
+$("clip").onchange=()=>send("SelectClip",$("clip").value);
+$("play").onclick=()=>send("SetPlaying",state?.playing?"0":"1");
+$("speed").onchange=()=>send("SetSpeed",$("speed").value);
+$("follow").onchange=()=>send("SetFollow",$("follow").checked?"1":"0");
+$("time").oninput=()=>{send("SetTime",$("time").value);$("timeText").textContent=Number($("time").value).toFixed(2)+" / "+Number($("time").max).toFixed(2)+"s";};
+$("time").addEventListener("pointerdown",()=>draggingTime=true);
+for(const ev of ["pointerup","pointercancel","lostpointercapture"])window.addEventListener(ev,()=>draggingTime=false);
+function setView(){send("SetView",[$("yaw").value,$("pitch").value,$("zoom").value].join(","));}
+for(const id of ["yaw","pitch","zoom"])$(id).oninput=setView;
+$("reset").onclick=()=>{$("yaw").value=-22;$("pitch").value=12;$("zoom").value=1.35;setView();};
+canvas.addEventListener("pointerdown",e=>{if(pointer!==null)return;pointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(pointer);});
+canvas.addEventListener("pointermove",e=>{
+ if(pointer!==e.pointerId)return;
+ let y=Number($("yaw").value)+(e.clientX-lastX)*.55;
+ y=((y+540)%360)-180;
+ $("yaw").value=y;$("pitch").value=Math.max(-30,Math.min(80,Number($("pitch").value)+(e.clientY-lastY)*.35));
+ lastX=e.clientX;lastY=e.clientY;setView();
+});
+function release(e){if(!e||e.pointerId===pointer){pointer=null;draggingTime=false;}}
+for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,release);
+canvas.addEventListener("wheel",e=>{e.preventDefault();$("zoom").value=Math.max(.5,Math.min(4,Number($("zoom").value)*Math.exp(-e.deltaY*.001)));setView();},{passive:false});
+for(const type of ["selectstart","contextmenu","dragstart"])stage.addEventListener(type,e=>{if(!e.target.matches("input[type=number]"))e.preventDefault();});
+for(const type of ["touchstart","touchmove"])canvas.addEventListener(type,e=>{if(e.cancelable)e.preventDefault();},{passive:false});
+function pause(){release();send("SetPlaying","0");}
+window.addEventListener("blur",pause);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();});
+if(innerWidth<=620)$("details").open=false;
+const config={
+ arguments:[],
+ dataUrl:"Build/site-final.data.unityweb",
+ frameworkUrl:"Build/site-final.framework.js.unityweb",
+ codeUrl:"Build/site-final.wasm.unityweb",
+ streamingAssetsUrl:"StreamingAssets",
+ companyName:"Life Foundry",
+ productName:"Life Foundry Motion Preview",
+ productVersion:"0.1.0",
+ devicePixelRatio:Math.min(window.devicePixelRatio||1,1.5),
+ showBanner:(msg,type)=>{status(msg,type==="error");if(type==="error"){$("message").hidden=false;$("loadingText").textContent=msg;$("progress").hidden=true;}}
+};
+const loader=document.createElement("script");loader.src="Build/site-final.loader.js";
+loader.onload=()=>createUnityInstance(canvas,config,p=>$("progress").value=p).then(i=>{instance=i;setView();sync();}).catch(e=>{status(String(e),true);$("loadingText").textContent=String(e);$("progress").hidden=true;});
+loader.onerror=()=>{status("Unityの読み込みに失敗しました",true);$("loadingText").textContent="Unity loader not found";};
+document.body.appendChild(loader);
+</script>
+</body>
+</html>
