@@ -62,16 +62,20 @@ h1{font-size:14px}
 <div class="row">
 <label>種類<select id="mode"><option value="founder">始祖</option><option value="cross">配合候補</option></select></label>
 <label>親A / 始祖<select id="parentA"></select></label>
-<label>個体差<select id="variety"><option value="0">A</option><option value="1">B</option><option value="2">C</option></select></label>
+<label id="varietyLabel">親Aの個体差<select id="variety"><option value="0">A</option><option value="1">B</option><option value="2">C</option></select></label>
+</div>
+<div class="row" id="founderRow">
+<label>始祖 seed<input id="founderSeed" type="number" min="0" max="4294967295" step="1" value="79390" required></label>
+<button id="randomFounder" disabled>ランダム生成</button>
 </div>
 <div class="row" id="crossRow">
 <label>親B<select id="parentB"></select></label>
-<label>seed<input id="seed" type="number" min="0" max="4294967295" step="1" value="20309"></label>
-<label>候補 (1–36)<input id="candidate" type="number" min="1" max="36" step="1" value="18"></label>
+<label>seed<input id="seed" type="number" min="0" max="4294967295" step="1" value="20309" required></label>
+<label>候補 (1–36)<input id="candidate" type="number" min="1" max="36" step="1" value="18" required></label>
 </div>
 <div class="row">
-<label>体格<input id="size" type="number" min=".5" max="1.6" step=".1" value=".9"></label>
-<label>成熟<input id="maturity" type="number" min="0" max="1" step=".01" value=".48"></label>
+<label>体格<input id="size" type="number" min=".5" max="1.6" step=".1" value=".9" required></label>
+<label>成熟<input id="maturity" type="number" min="0" max="1" step=".01" value=".48" required></label>
 <button id="generate" class="primary" disabled>生成する</button>
 </div>
 </details>
@@ -109,13 +113,21 @@ $("parentA").value="9";$("parentB").value="5";
 let instance=null, state=null, draggingTime=false;
 let pointer=null, lastX=0,lastY=0;
 function send(method,value){if(instance)instance.SendMessage("MotionPreview",method,String(value));}
-function mode(){const cross=$("mode").value==="cross";for(const e of $("crossRow").querySelectorAll("input,select"))e.disabled=!cross;$("crossRow").style.display=cross?"flex":"none";}
+function mode(){
+ const cross=$("mode").value==="cross";
+ for(const e of $("crossRow").querySelectorAll("input,select"))e.disabled=!cross;
+ $("crossRow").style.display=cross?"flex":"none";
+ $("founderRow").style.display=cross?"none":"flex";
+ $("varietyLabel").style.display=cross?"flex":"none";
+ $("founderSeed").disabled=cross;
+}
 $("mode").onchange=mode;mode();
 function status(text,error=false){$("status").textContent=text;$("status").classList.toggle("error",error);}
 function sync(){
  if(!state)return;
  const disabled=!instance||state.busy;
  $("generate").disabled=disabled;
+ $("randomFounder").disabled=disabled;
  $("clip").disabled=disabled||!state.clips.length;
  $("play").disabled=disabled||!state.clips.length;
  $("time").disabled=disabled||!state.clips.length;
@@ -132,12 +144,18 @@ function sync(){
  $("meta").textContent=state.triangles.toLocaleString()+" tris · "+Math.round(state.fps)+" fps";
 }
 window.LFPreviewReport=raw=>{try{state=JSON.parse(raw);window.LFPreviewState=state;sync();}catch(e){status("State error: "+e.message,true);}};
-$("generate").onclick=()=>{
+function generate(){
  const read=id=>Number($(id).value);
- for(const id of ["seed","candidate","size","maturity"])if(!$(id).checkValidity()&&!$(id).disabled){$(id).reportValidity();return;}
- send("Generate",JSON.stringify({parentA:read("parentA"),parentB:read("parentB"),variety:read("variety"),cross:$("mode").value==="cross",
-   seed:read("seed"),candidate:read("candidate")-1,size:read("size"),maturity:read("maturity")}));
+ const cross=$("mode").value==="cross";
+ for(const id of ["founderSeed","seed","candidate","size","maturity"])if(!$(id).disabled&&!$(id).checkValidity()){$(id).reportValidity();return;}
+ send("Generate",JSON.stringify({parentA:read("parentA"),parentB:read("parentB"),variety:read("variety"),cross,
+   seededFounder:!cross,seed:read(cross?"seed":"founderSeed"),candidate:read("candidate")-1,size:read("size"),maturity:read("maturity")}));
  if(innerWidth<=620)$("details").open=false;
+}
+$("generate").onclick=generate;
+$("randomFounder").onclick=()=>{
+ $("founderSeed").value=crypto.getRandomValues(new Uint32Array(1))[0];
+ generate();
 };
 $("clip").onchange=()=>send("SelectClip",$("clip").value);
 $("play").onclick=()=>send("SetPlaying",state?.playing?"0":"1");
@@ -168,9 +186,9 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();});
 if(innerWidth<=620)$("details").open=false;
 const config={
  arguments:[],
- dataUrl:"Build/site-final.data.unityweb",
- frameworkUrl:"Build/site-final.framework.js.unityweb",
- codeUrl:"Build/site-final.wasm.unityweb",
+ dataUrl:"Build/site.data.unityweb",
+ frameworkUrl:"Build/site.framework.js.unityweb",
+ codeUrl:"Build/site.wasm.unityweb",
  streamingAssetsUrl:"StreamingAssets",
  companyName:"Life Foundry",
  productName:"Life Foundry Motion Preview",
@@ -178,7 +196,7 @@ const config={
  devicePixelRatio:Math.min(window.devicePixelRatio||1,1.5),
  showBanner:(msg,type)=>{status(msg,type==="error");if(type==="error"){$("message").hidden=false;$("loadingText").textContent=msg;$("progress").hidden=true;}}
 };
-const loader=document.createElement("script");loader.src="Build/site-final.loader.js";
+const loader=document.createElement("script");loader.src="Build/site.loader.js";
 loader.onload=()=>createUnityInstance(canvas,config,p=>$("progress").value=p).then(i=>{instance=i;setView();sync();}).catch(e=>{status(String(e),true);$("loadingText").textContent=String(e);$("progress").hidden=true;});
 loader.onerror=()=>{status("Unityの読み込みに失敗しました",true);$("loadingText").textContent="Unity loader not found";};
 document.body.appendChild(loader);
