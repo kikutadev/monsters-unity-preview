@@ -11,7 +11,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101720}
 #stage{width:100%;height:100vh;height:100dvh;position:relative;overflow:hidden;overscroll-behavior:contain}
 #stage,#stage *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #stage input[type=number]{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
-canvas{width:100%;height:100%;display:block;touch-action:none;-webkit-user-drag:none;outline:0}
+canvas{width:100%;height:100%;display:block;pointer-events:none;outline:0}
+#viewInput{position:absolute;inset:0;touch-action:none;-webkit-user-drag:none;cursor:grab}
+#viewInput:active{cursor:grabbing}
 .panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:9px;box-shadow:0 4px 24px #0005;padding:10px;max-width:calc(100% - 24px)}
 #generatePanel{top:calc(12px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));width:340px}
 #motionPanel{left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:690px}
@@ -50,7 +52,8 @@ h1{font-size:14px}
 </head>
 <body>
 <main id="stage" aria-label="Life Foundry 3Dモーションプレビュー">
-<canvas id="unity-canvas" tabindex="0" aria-label="生成されたモンスターの3D表示"></canvas>
+<canvas id="unity-canvas" aria-label="生成されたモンスターの3D表示"></canvas>
+<div id="viewInput" aria-label="ドラッグで視点を回転"></div>
 <section class="panel" id="generatePanel" aria-label="個体生成">
 <h1>Life Foundry <small>Unity / C#</small></h1>
 <div id="specimen">モンスター生成エンジン</div>
@@ -97,7 +100,7 @@ h1{font-size:14px}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const canvas=$("unity-canvas"), stage=$("stage");
+const canvas=$("unity-canvas"), stage=$("stage"), viewInput=$("viewInput");
 const families=["hound","plume","coil","tide","chitin","shell","veil","sentinel","bloom","drake"];
 const names=["四足獣","鳥","蛇","水棲","昆虫","甲殻類","軟体","二足","植物","飛膜竜"];
 const clipNames={Idle:"待機",Walk:"歩行",Flare:"威嚇・攻撃動作",Flexion:"器官屈伸",Flight:"飛行",Recoil:"反動",Circuit:"離着陸",Turn:"方向転換"};
@@ -146,19 +149,19 @@ for(const ev of ["pointerup","pointercancel","lostpointercapture"])window.addEve
 function setView(){send("SetView",[$("yaw").value,$("pitch").value,$("zoom").value].join(","));}
 for(const id of ["yaw","pitch","zoom"])$(id).oninput=setView;
 $("reset").onclick=()=>{$("yaw").value=-22;$("pitch").value=12;$("zoom").value=1.35;setView();};
-canvas.addEventListener("pointerdown",e=>{if(pointer!==null)return;pointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(pointer);});
-canvas.addEventListener("pointermove",e=>{
+viewInput.addEventListener("pointerdown",e=>{if(pointer!==null)return;pointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;viewInput.setPointerCapture(pointer);});
+viewInput.addEventListener("pointermove",e=>{
  if(pointer!==e.pointerId)return;
  let y=Number($("yaw").value)+(e.clientX-lastX)*.55;
  y=((y+540)%360)-180;
  $("yaw").value=y;$("pitch").value=Math.max(-30,Math.min(80,Number($("pitch").value)+(e.clientY-lastY)*.35));
  lastX=e.clientX;lastY=e.clientY;setView();
 });
-function release(e){if(!e||e.pointerId===pointer){pointer=null;draggingTime=false;}}
-for(const type of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(type,release);
-canvas.addEventListener("wheel",e=>{e.preventDefault();$("zoom").value=Math.max(.5,Math.min(4,Number($("zoom").value)*Math.exp(-e.deltaY*.001)));setView();},{passive:false});
+function release(e){if(!e||e.pointerId===pointer){const id=pointer;pointer=null;draggingTime=false;if(id!==null&&viewInput.hasPointerCapture(id))viewInput.releasePointerCapture(id);}}
+for(const type of ["pointerup","pointercancel","lostpointercapture"])viewInput.addEventListener(type,release);
+viewInput.addEventListener("wheel",e=>{e.preventDefault();$("zoom").value=Math.max(.5,Math.min(4,Number($("zoom").value)*Math.exp(-e.deltaY*.001)));setView();},{passive:false});
 for(const type of ["selectstart","contextmenu","dragstart"])stage.addEventListener(type,e=>{if(!e.target.matches("input[type=number]"))e.preventDefault();});
-for(const type of ["touchstart","touchmove"])canvas.addEventListener(type,e=>{if(e.cancelable)e.preventDefault();},{passive:false});
+for(const type of ["touchstart","touchmove"])viewInput.addEventListener(type,e=>{if(e.cancelable)e.preventDefault();},{passive:false});
 function pause(){release();send("SetPlaying","0");}
 window.addEventListener("blur",pause);
 document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();});
