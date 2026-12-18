@@ -13,7 +13,7 @@
 <small class="hint">視点・動作・時刻は全枠共通です。ドラッグで回転、スマホでは横に送って比較できます。</small>
 <div id="canvases" class="stage" aria-label="同時刻の比較"></div>
 <fieldset id="camera" disabled class="well">
-<div class="controls"><button id="play" type="button">▶ 再生</button><select id="motion" aria-label="動作"></select><label class="time">時刻 <input class="time" type="range" id="time" step=".01" value="0" min="0" max="4.5"></label><output id="sec">0.00 秒</output></div>
+<div class="controls"><button id="play" type="button">▶ 再生</button><select id="motion" aria-label="動作"></select><label class="time">時刻 <input class="time" type="range" id="time" step=".01" value="0" min="0" max="4.5"></label><output id="sec">0.00 秒</output><small id="load" title="Unityが実際に描画している各枠のうち最も遅い値"></small></div>
 <div class="controls"><label>横 <input id="yaw" type="range" min="-180" max="180" value="-22"></label><label>縦 <input id="pitch" type="range" min="-25" max="80" value="12"></label><label>拡大 <input id="zoom" type="range" min=".5" max="3" step=".05" value="1"></label></div>
 </fieldset>
 <details id="history"><summary>生成器の追加・変更項目</summary><p class="hint">公開された2つの生成器が返す始祖・器官定義を比較します。数や名前の差を、形の改善とはみなしません。</p><button id="checkHistory">差分を調べる</button><div id="diff" class="rows"></div></details>

@@ -1,9 +1,11 @@
 import {$,assets,download,el,frame,readLocal,saveLocal} from './shared.js';
 
-const labels={survey:'未選別の抽選',held:'未見の別抽選',fixed:'固定の回帰確認',proposals:'試案の比較'};
+const labels={survey:'未選別の抽選',held:'未見の別抽選',fixed:'固定の回帰確認',proposals:'試案の比較',heldPairs:'未見入力の前後比較'};
+const basePanels=['survey','held','fixed','proposals'];
 const descriptions={
  survey:'ゲームと同じ条件の野生と交配を、出現順や系統名を表示せずに見ます。',
  held:'未選別の別入力です。先の抽選とは別集計です。',
+ heldPairs:'未見の同じ入力を、試作の有無を伏せて見ます。他のセットとは別集計です。',
  fixed:'飛膜竜・甲殻類・交配の固定入力です。出現率の推定には使いません。',
  proposals:'試作と比較対象を混ぜ、どちらの版か伏せて見ます。輪郭、無彩色、通常色の順に表示します。'
 };
@@ -14,20 +16,25 @@ const replies=new Set(['yes','no','unsure']);
 const reasons=new Set(['answered','skipped','unsupported','view-error']);
 const VIEW=[-27,14,.98], KEY='monsters-appeal-review-1';
 const form=$('answer');
-let build,study,identity,key,db={active:{},sessions:[]};
+let build,study,identity,heldIdentity,key,db={active:{},sessions:[],archived:[]};
 let panel='survey',session=null,queue=[],step=null,player=null,result=null,lastRow=null;
 let raf=0,clock=0,observed=false,loading=false;
 
 const plain=Object.fromEntries;
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const available=row=>!row.error&&!row.duplicateOf;
+const hasPanel=p=>own(labels,p)&&Array.isArray(study.panels[p]);
+async function digest(value){
+ const bytes=new TextEncoder().encode(JSON.stringify(value));
+ return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
 const canAggregate=()=>!session&&db.sessions.some(s=>s.panel===panel);
 const safeText=(x,n)=>typeof x==='string'&&x.length<=n;
 
 function report(text){$('status').textContent=text}
 function save(){
  const ok=saveLocal(key,db);
- $('export').disabled=!db.sessions.length;
+ $('export').disabled=!(db.sessions.length||db.archived.length);
  $('saveStatus').textContent=ok?'このブラウザに途中経過を保存済み。':'自動保存できません。回答を書き出して保存してください。';
 }
 function shuffle(rows){
@@ -37,7 +44,8 @@ function shuffle(rows){
 }
 function start(){
  const id=globalThis.crypto?.randomUUID?.()??Date.now()+'-'+Math.random().toString(36).slice(2);
- session={id,panel,started:new Date().toISOString(),order:shuffle(study.panels[panel].filter(available)),answers:{},draft:null};
+ session={id,panel,...(panel==='heldPairs'?{panelIdentity:heldIdentity}:{}),
+   started:new Date().toISOString(),order:shuffle(study.panels[panel].filter(available)),answers:{},draft:null};
  db.sessions.push(session);db.active[panel]=id;save();
 }
 function stop(){
@@ -189,12 +197,35 @@ function showResults(){
    [['全体',...totals(valid,runs,stage)],...[...grouped].map(([name,list])=>[name,...totals(list,runs,stage)])])));
  const variants=new Map();
  for(const row of valid)if(row.pair&&row.variant){
-   const k=row.pair+' ／ '+row.variant;
+   const variant=({before:'基準',after:'変更',reference:'近い体型'})[row.variant]||row.variant;
+   const k=row.pair+' ／ '+variant;
    if(!variants.has(k))variants.set(k,[]);
    variants.get(k).push(row);
  }
- $('pairs').replaceChildren(...(variants.size?[table('試案の版別（回答後に表示）',header,
-   [...variants].map(([name,list])=>[name,...totals(list,runs,'full')]))]:[]));
+ const pairRows=[];
+ if(panel==='heldPairs'){
+   const groupedPairs=new Map();
+   for(const row of valid)if(row.pair&&['before','after'].includes(row.variant)){
+     const pair=groupedPairs.get(row.pair)||{};
+     pair[row.variant]=row;groupedPairs.set(row.pair,pair);
+   }
+   for(const stage of ['full','move']){
+     let complete=0,up=0,down=0,unchanged=0;
+     for(const {before,after} of groupedPairs.values())for(const run of runs){
+       const a=run.answers[before?.id]?.[stage],b=run.answers[after?.id]?.[stage];
+       if(a?.state!=='answered'||b?.state!=='answered')continue;
+       complete++;
+       if(a.want!=='yes'&&b.want==='yes')up++;
+       else if(a.want==='yes'&&b.want!=='yes')down++;
+       else unchanged++;
+     }
+     pairRows.push([stageName[stage],complete,up,down,unchanged]);
+   }
+ }
+ $('pairs').replaceChildren(...(variants.size?[table('版別の回答（回答終了後に表示）',header,
+   [...variants].map(([name,list])=>[name,...totals(list,runs,'full')]))]:[]),
+   ...(pairRows.length?[table('同じ未見入力での「仲間にしたい」の変化',
+     ['段階','両方に回答','いいえ／迷う → はい','はい → いいえ／迷う','そのほかの組'],pairRows)]:[]));
 }
 async function choose(focus=false){
  stop();step=null;setLoading(true);
@@ -210,8 +241,13 @@ async function choose(focus=false){
  report(count?count+' 個体を無記名・順不同で見ます。':'このセットには評価できる個体がありません。');
  if(!count&&study.panels[panel].length)showResults();
 }
+function foreignPair(s){
+ return s?.panel==='heldPairs'&&safeText(s.id,80)&&safeText(s.panelIdentity,64)&&
+   /^[a-f0-9]{64}$/.test(s.panelIdentity)&&s.panelIdentity!==heldIdentity;
+}
 function validateSession(s){
- if(!s||!safeText(s.id,80)||!own(labels,s.panel)||!safeText(s.started,64)||!Array.isArray(s.order)||
+ if(!s||!safeText(s.id,80)||!hasPanel(s.panel)||s.panel==='heldPairs'&&s.panelIdentity!==heldIdentity||
+   !safeText(s.started,64)||!Array.isArray(s.order)||
    !s.answers||Array.isArray(s.answers)||typeof s.answers!=='object')return null;
  const ids=study.panels[s.panel].filter(available).map(r=>r.id);
  if(s.order.length!==ids.length||new Set(s.order).size!==ids.length||s.order.some(id=>!ids.includes(id)))return null;
@@ -232,7 +268,8 @@ function validateSession(s){
  const d=s.draft;
  if(d&&ids.includes(d.row)&&allowed.includes(d.stage)&&(d.want===''||replies.has(d.want))&&Array.isArray(d.impressions)&&
    d.impressions.every(v=>own(impressions,v))&&safeText(d.reason,1000))draft={row:d.row,stage:d.stage,want:d.want,impressions:d.impressions,reason:d.reason};
- return {id:s.id,panel:s.panel,started:s.started,order:s.order,answers:plain(answerRows),draft};
+ return {id:s.id,panel:s.panel,...(s.panel==='heldPairs'?{panelIdentity:heldIdentity}:{}),
+   started:s.started,order:s.order,answers:plain(answerRows),draft};
 }
 $('panel').onchange=()=>{if(!loading)void choose(true)};
 $('start').onclick=$('again').onclick=()=>{
@@ -261,21 +298,31 @@ form.oninput=e=>{
  }
  session.draft={row:step.row.id,stage:step.stage,...readAnswer()};save();
 };
-$('export').onclick=()=>download('monsters-review.json',{schema:1,identity,sessions:db.sessions});
+$('export').onclick=()=>download('monsters-review.json',{schema:1,identity,sessions:[...db.sessions,...db.archived]});
 $('import').onchange=async e=>{
  try{
    if(loading||!e.target.files[0]||e.target.files[0].size>5_000_000)throw Error();
    const data=JSON.parse(await e.target.files[0].text());
    if(data.schema!==1||data.identity!==identity||!Array.isArray(data.sessions)||data.sessions.length>300)throw Error();
    const merged=new Map(db.sessions.map(s=>[s.id,s]));
+   const archived=new Map(db.archived.map(s=>[s.id,s]));
    for(const item of data.sessions){
-     const clean=validateSession(item);if(!clean)throw Error();
+     const clean=validateSession(item);
+     if(!clean){
+       // Adopt current inputs only. Keep future/older pair records as an
+       // exportable backup rather than misclassifying or discarding them.
+       if(!foreignPair(item)||merged.has(item.id))throw Error();
+       const old=archived.get(item.id);
+       if(old&&JSON.stringify(old)!==JSON.stringify(item))throw Error();
+       archived.set(item.id,item);continue;
+     }
+     archived.delete(clean.id);
      const old=merged.get(clean.id);
      if(old&&JSON.stringify(validateSession(old))!==JSON.stringify(clean))throw Error();
      merged.set(clean.id,clean);
    }
-   if(merged.size>300)throw Error();
-   db.sessions=[...merged.values()];save();
+   if(merged.size+archived.size>300)throw Error();
+   db.sessions=[...merged.values()];db.archived=[...archived.values()];save();
    if(!$('result').hidden)showResults();else $('aggregate').hidden=!canAggregate();
    $('saveStatus').textContent='照合できた回答を集計に追加しました。';
  }catch{$('saveStatus').textContent='同じ版の回答ではないか、既存の回答と競合したため追加していません。'}
@@ -288,21 +335,30 @@ try{
  })]);
  study=manifest;build=builds.current;
  if(!build?.study||study.schema!==1||study.buildVersion&&study.buildVersion!==build.version||
-   Object.keys(labels).some(k=>!Array.isArray(study.panels?.[k])))throw Error();
+   basePanels.some(k=>!Array.isArray(study.panels?.[k])))throw Error();
  for(const rows of Object.values(study.panels)){
    if(rows.some(r=>!safeText(r.id,96)||!r.id||['__proto__','constructor','prototype'].includes(r.id)||!r.error&&!r.input)||
      new Set(rows.map(r=>r.id)).size!==rows.length)throw Error();
  }
- const bytes=new TextEncoder().encode(JSON.stringify([build.version,study.panels]));
- identity=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ // Preserve the four original panels' saved answers when an optional
+ // panel is added. The optional panel has its own additional identity.
+ const originals=plain(Object.entries(study.panels).filter(([k])=>basePanels.includes(k)));
+ identity=await digest([build.version,originals]);
+ if(hasPanel('heldPairs'))heldIdentity=await digest([build.version,study.panels.heldPairs]);
+ const heldOption=$('panel').querySelector('[value=heldPairs]');
+ heldOption.hidden=heldOption.disabled=!heldIdentity;
  key=KEY+':'+identity;
  const stored=readLocal(key);
  if(stored&&Array.isArray(stored.sessions)){
-   db.sessions=stored.sessions.map(validateSession).filter(Boolean);
+   for(const s of [...stored.sessions,...(Array.isArray(stored.archived)?stored.archived:[])]){
+     const clean=validateSession(s);
+     if(clean)db.sessions.push(clean);
+     else if(foreignPair(s))db.archived.push(s);
+   }
    db.active=stored.active||{};
  }
- $('panel').value=own(labels,stored?.selected)?stored.selected:'survey';
+ $('panel').value=hasPanel(stored?.selected)?stored.selected:'survey';
  $('panel').addEventListener('change',()=>{db.selected=$('panel').value;save()});
- $('import').disabled=false;$('export').disabled=!db.sessions.length;
+ $('import').disabled=false;$('export').disabled=!(db.sessions.length||db.archived.length);
  await choose();
 }catch{report('この公開版の生成器と評価入力を照合できません。別の版を同じ個体として表示しません。');}

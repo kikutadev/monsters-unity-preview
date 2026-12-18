@@ -1,7 +1,7 @@
 import {$,el,assets,frame,input,pretty,download,diffs} from './shared.js';
 const build=await assets(),current=build.current,base=build.baseline;
 const show=(s,err=false)=>{const n=$('status');n.textContent=s;n.classList.toggle('unknown',err)};
-let items=[],catalog=null,active=null,lastFamily=null,view=[-22,12,1],when=0,clip='Idle',playing=false,af,zero=0,max=4.5,queued=Promise.resolve(),generation=0,lastFrame=0;
+let items=[],catalog=null,active=null,lastFamily=null,view=[-22,12,1],when=0,clip='Idle',playing=false,af,zero=0,max=4.5,queued=Promise.resolve(),generation=0,lastFrame=0,nextMeter=0;
 const clone=v=>JSON.parse(JSON.stringify(v));
 const signed=v=>Number.isFinite(v),validSeed=n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff;
 const pValid=p=>!!p&&(p.recipe&&validSeed(p.seed)||typeof p.snapshot==='string'&&p.snapshot.startsWith('g1.')&&p.snapshot.length<=4096);
@@ -9,7 +9,7 @@ function check(s){const i=s?.input;if(!i||!pValid(i.a)||(i.cross&&(!pValid(i.b)|
 function stop(){playing=false;cancelAnimationFrame(af);$('play').textContent='▶ 再生';}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();links()}});
 function pose(){const ink=$('layout').value==='prototype'?$('ink').value:'full';for(const i of items){if(i.result)i.api.pose(clip,when,view,ink,i.build.study)}$('time').value=when;$('sec').textContent=when.toFixed(2)+' 秒';}
-function animate(t){if(!playing)return;if(t-lastFrame>32){lastFrame=t;when=((t-zero)/1000)%max;pose()}af=requestAnimationFrame(animate)}
+function animate(t){if(!playing)return;if(t>=nextMeter){nextMeter=t+800;const fps=Math.min(...items.map(i=>Number(i.api.state?.fps)||0));$('load').textContent=fps>0?('描画 約'+Math.round(fps)+' fps'+(fps<18?' · 動きの採否は単体で確認':'')):''}if(t-lastFrame>32){lastFrame=t;when=((t-zero)/1000)%max;pose()}af=requestAnimationFrame(animate)}
 $('play').onclick=()=>{if(playing){stop();links();return}playing=true;zero=performance.now()-when*1000;$('play').textContent='Ⅱ 停止';af=requestAnimationFrame(animate)};
 $('time').oninput=()=>{stop();when=Number($('time').value);pose();links()};
 for(const [n,k] of ['yaw','pitch','zoom'].entries())$(k).oninput=()=>{view[n]=Number($(k).value);pose();links()};
@@ -30,7 +30,7 @@ function fresh(){for(const n of ['sa','sb','draw','pick','size','age'])if(!$(n).
  const i=input(parent('a'),parent('b'),{crossSeed:+$('draw').value,candidate:+$('pick').value-1,size:+$('size').value,maturity:+$('age').value,trialMorphology:$('morph').checked,prototypeTailTips:$('tail').checked});
  return {version:current.version,input:i,view:[...view],time:when,clip,mode:$('layout').value}}
 async function arrange(s){
- check(s);stop();$('camera').disabled=true;$('form').disabled=true;$('share').hidden=true;$('inspect').hidden=true;$('save').disabled=true;show('同じ入力で個体を生成中…');
+ check(s);stop();$('load').textContent='';$('camera').disabled=true;$('form').disabled=true;$('share').hidden=true;$('inspect').hidden=true;$('save').disabled=true;show('同じ入力で個体を生成中…');
  const mode=$('layout').value;const source=s.version===current.version?current:base;const i=s.input;let slots;
  $('prototype').hidden=mode!=='prototype';
  if(mode==='version'){
