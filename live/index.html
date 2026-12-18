@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101720'/%3E%3Cpath d='M7 24V9l9 7 9-7v15' fill='none' stroke='%23b1d8b8' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>monsters | 開発ギャラリー</title>
 
 <link rel="stylesheet" href="direction.css">
@@ -294,7 +295,7 @@ function refreshParts(){
      const state=p.status||(!p.id?"absent":p.surfaces?.length?(p.reason?"shared":"mapped"):"unmapped");
      const context=p.id?[p.id,p.parent&&"親 "+p.parent,p.joint&&"器官関節 "+p.joint].filter(Boolean).join(" · "):"";
      return [states[state],context,p.reason].filter(Boolean).join(" ｜ ");
-   }).join("\\n");
+   }).join("\n");
    const summary=$("partInfo");
    summary.textContent=info||"個体を生成すると接続を確認できます。";
    if(checkRepresentative&&!actual.length&&info)summary.textContent="代表入力： "+info;
