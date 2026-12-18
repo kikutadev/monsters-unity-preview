@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Life Foundry | モーションプレビュー</title>
+<title>monsters | モーションプレビュー</title>
 <style>
 :root{color-scheme:dark;--panel:rgba(12,18,25,.93);--line:#394652;--accent:#b8dfc9;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;color:#edf1f4}
 *{box-sizing:border-box}
@@ -51,11 +51,11 @@ h1{font-size:14px}
 </style>
 </head>
 <body>
-<main id="stage" aria-label="Life Foundry 3Dモーションプレビュー">
+<main id="stage" aria-label="monsters 3Dモーションプレビュー">
 <canvas id="unity-canvas" aria-label="生成されたモンスターの3D表示"></canvas>
 <div id="viewInput" aria-label="ドラッグで視点を回転"></div>
 <section class="panel" id="generatePanel" aria-label="個体生成">
-<h1>Life Foundry <small>Unity / C#</small></h1>
+<h1>monsters <small>Unity / C#</small></h1>
 <div id="specimen">モンスター生成エンジン</div>
 <details id="details" open>
 <summary>個体を生成</summary>
@@ -190,8 +190,8 @@ const config={
  frameworkUrl:"Build/site.framework.js.unityweb",
  codeUrl:"Build/site.wasm.unityweb",
  streamingAssetsUrl:"StreamingAssets",
- companyName:"Life Foundry",
- productName:"Life Foundry Motion Preview",
+ companyName:"monsters",
+ productName:"monsters Motion Preview",
  productVersion:"0.1.0",
  devicePixelRatio:Math.min(window.devicePixelRatio||1,1.5),
  showBanner:(msg,type)=>{status(msg,type==="error");if(type==="error"){$("message").hidden=false;$("loadingText").textContent=msg;$("progress").hidden=true;}}
