@@ -13,11 +13,15 @@
 <p id="status" class="status" role="status">生成器を準備中</p>
 <small class="hint">視点・動作・時刻は全枠共通です。ドラッグで回転、スマホでは見たい枠をタップして拡大できます。</small>
 <label class="mobileFocus">拡大する枠 <select id="focusPane" disabled><option value="all">全体</option></select></label>
-<div id="canvases" class="stage" aria-label="同時刻の比較"></div>
-<fieldset id="camera" disabled class="well">
+<div class="comparisonLayout">
+<fieldset id="camera" disabled class="well playbackPanel">
 <div class="controls"><button id="play" type="button">▶ 再生</button><select id="motion" aria-label="動作"></select><label class="time">時刻 <input class="time" type="range" id="time" step=".01" value="0" min="0" max="4.5"></label><output id="sec">0.00 秒</output><small id="load" title="Unityが実際に描画している各枠のうち最も遅い値"></small></div>
+</fieldset>
+<div id="canvases" class="stage" aria-label="同時刻の比較"></div>
+<fieldset id="viewControls" disabled class="well">
 <div class="controls"><label>横 <input id="yaw" type="range" min="-180" max="180" value="-22"></label><label>縦 <input id="pitch" type="range" min="-25" max="80" value="12"></label><label>拡大 <input id="zoom" type="range" min=".5" max="3" step=".05" value="1"></label></div>
 </fieldset>
+</div>
 <details id="history"><summary>生成器の追加・変更項目</summary><p class="hint">公開された2つの生成器が返す始祖・器官定義を比較します。数や名前の差を、形の改善とはみなしません。</p><button id="checkHistory">差分を調べる</button><div id="diff" class="rows"></div></details>
 <details id="transfer"><summary>この条件を共有・復元</summary><p class="hint">DNA、因子、親・交配のseed、生成器版と視点を一緒に記録します。長い入力はファイルで渡せます。</p><div class="controls"><small id="transferType" role="status"></small><a id="share" target="_blank" rel="noopener" hidden>再現URLを別タブで開く</a><button id="save">再現入力をダウンロード</button><label>再現入力を開く <input type="file" id="file" accept="application/json,.json"></label></div></details>
 <p><a href="../index.html" id="inspect">選んだ個体の器官を見る</a></p><script type="module" src="compare.js"></script></body></html>

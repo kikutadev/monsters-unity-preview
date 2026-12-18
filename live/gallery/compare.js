@@ -33,7 +33,7 @@ function fresh(){for(const n of ['sa','sb','draw','pick','size','age'])if(!$(n).
  const i=input(parent('a'),parent('b'),{crossSeed:+$('draw').value,candidate:+$('pick').value-1,size:+$('size').value,maturity:+$('age').value,trialMorphology:$('morph').checked,prototypeTailTips:$('tail').checked});
  return {version:current.version,input:i,view:[...view],time:when,clip,mode:$('layout').value}}
 async function arrange(s){
- check(s);stop();if(matchMedia('(max-width:680px)').matches){$('inputs').open=false;$('history').open=false;$('transfer').open=false;if($('canvases').getBoundingClientRect().bottom<0)$('canvases').scrollIntoView({block:'start'})}spotlight('all');$('focusPane').disabled=true;$('load').textContent='';$('camera').disabled=true;$('form').disabled=true;$('share').hidden=true;$('inspect').hidden=true;$('save').disabled=true;show('同じ入力で個体を生成中…');
+ check(s);stop();if(matchMedia('(max-width:680px)').matches){$('inputs').open=false;$('history').open=false;$('transfer').open=false;if($('canvases').getBoundingClientRect().bottom<0)$('canvases').scrollIntoView({block:'start'})}spotlight('all');$('focusPane').disabled=true;$('load').textContent='';$('camera').disabled=$('viewControls').disabled=true;$('form').disabled=true;$('share').hidden=true;$('inspect').hidden=true;$('save').disabled=true;show('同じ入力で個体を生成中…');
  const mode=$('layout').value;const source=s.version===current.version?current:base;const i=s.input;let slots;
  $('prototype').hidden=mode!=='prototype';
  if(mode==='version'){
@@ -67,9 +67,9 @@ async function arrange(s){
  $('versions').textContent=mode==='version'?('基準 '+(base?.version||'未記録')+' ／ 現行 '+current.version):anchor.build.version;
  const drift=mode==='version'&&base&&items[0].result.data.dna!==items[1].result.data.dna;
  show([mode==='version'&&!base?'基準版未記録。現行だけを表示します。':(drift?'同じ生成入力ですが、版間でDNAが一致しません。':'同じ視点・時刻で表示中。'),changed?'指定の動作は共通しないため '+pretty(clip)+' を表示。':''].join(' '),drift);
- $('camera').disabled=false;$('form').disabled=false;$('save').disabled=false;$('inspect').hidden=false;links();
+ $('camera').disabled=$('viewControls').disabled=false;$('form').disabled=false;$('save').disabled=false;$('inspect').hidden=false;links();
 }
-function run(s){const n=++generation;queued=queued.then(async()=>{if(n!==generation)return;try{await arrange(s)}catch(e){stop();for(const x of items) x.box.hidden=true;$('camera').disabled=true;$('form').disabled=false;show(e.message,true);active=null}});return queued}
+function run(s){const n=++generation;queued=queued.then(async()=>{if(n!==generation)return;try{await arrange(s)}catch(e){stop();for(const x of items) x.box.hidden=true;$('camera').disabled=$('viewControls').disabled=true;$('form').disabled=false;show(e.message,true);active=null}});return queued}
 function record(){return {...active,view:[...view],time:when,clip,mode:$('layout').value,ink:$('ink').value,proposal:$('proposal').value}}
 function links(){if(!active)return;const s=record(),q=new URL(location.href);q.hash=new URLSearchParams({r:JSON.stringify(s)});const share=$('share');share.hidden=q.href.length>4096;if(share.hidden)share.removeAttribute('href');else share.href=q.href;$('transferType').textContent=share.hidden?'親DNAを含む長い条件です。JSONファイルで渡してください。':'';
  const u=new URL('../index.html',location.href);u.hash=new URLSearchParams({lf:JSON.stringify({...s,follow:true})});$('inspect').href=u.href}

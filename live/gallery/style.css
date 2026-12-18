@@ -15,3 +15,6 @@
  #canvases figure.lead{grid-column:1/-1;grid-row:1;border-color:var(--accent)}
  #canvases figcaption{font-size:11px;padding:3px 5px;min-height:38px;display:flex;align-items:center}
 }
+
+.comparisonLayout{display:flex;flex-direction:column;gap:6px}.comparisonLayout #canvases{order:-1}.playbackPanel .controls{margin:0}.playbackPanel #load{flex-basis:100%;font-size:12px}.playbackPanel #load:empty{display:none}
+@media(max-width:680px){.comparisonLayout #canvases{order:0}.playbackPanel{padding:6px 8px}.playbackPanel .controls{gap:4px}.playbackPanel button,.playbackPanel select{min-height:40px;padding:4px 6px}.playbackPanel label.time{font-size:0;flex:1;min-width:55px}.playbackPanel input.time{min-width:55px;margin:0;width:100%}.playbackPanel #sec{font-size:12px}.mobileFocus{margin:2px 0}.mobileFocus select{min-height:36px}}
