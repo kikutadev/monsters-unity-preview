@@ -15,6 +15,9 @@ $('time').oninput=()=>{stop();when=Number($('time').value);pose();links()};
 for(const [n,k] of ['yaw','pitch','zoom'].entries())$(k).oninput=()=>{view[n]=Number($(k).value);pose();links()};
 $('motion').onchange=()=>{stop();clip=$('motion').value;when=0;pose();syncDuration();links()};
 $('ink').onchange=()=>{pose();links()};
+function spotlight(n){const area=$('canvases');area.classList.toggle('spotlight',n!=='all');for(const item of items)item.box.classList.toggle('lead',String(item.box.dataset.slot)===n);$('focusPane').value=n}
+$('focusPane').onchange=()=>spotlight($('focusPane').value);
+$('canvases').onclick=e=>{const box=e.target.closest('figure[data-slot]');if(box&&matchMedia('(max-width:680px)').matches&&!$('camera').disabled)spotlight(box.dataset.slot)};
 function mountOrbit(stage){
  if(stage.orbit)return;const pad=el('div',{class:'orbit-surface','aria-hidden':'true'});stage.box.append(pad);stage.orbit=pad;
  let drag=null;pad.onpointerdown=e=>{if(e.pointerType==='touch'||e.button!==0)return;drag=e.pointerId;pad.dataset.drag='';pad.setPointerCapture(drag)};
@@ -30,7 +33,7 @@ function fresh(){for(const n of ['sa','sb','draw','pick','size','age'])if(!$(n).
  const i=input(parent('a'),parent('b'),{crossSeed:+$('draw').value,candidate:+$('pick').value-1,size:+$('size').value,maturity:+$('age').value,trialMorphology:$('morph').checked,prototypeTailTips:$('tail').checked});
  return {version:current.version,input:i,view:[...view],time:when,clip,mode:$('layout').value}}
 async function arrange(s){
- check(s);stop();$('load').textContent='';$('camera').disabled=true;$('form').disabled=true;$('share').hidden=true;$('inspect').hidden=true;$('save').disabled=true;show('同じ入力で個体を生成中…');
+ check(s);stop();if(matchMedia('(max-width:680px)').matches){$('inputs').open=false;$('history').open=false;$('transfer').open=false;if($('canvases').getBoundingClientRect().bottom<0)$('canvases').scrollIntoView({block:'start'})}spotlight('all');$('focusPane').disabled=true;$('load').textContent='';$('camera').disabled=true;$('form').disabled=true;$('share').hidden=true;$('inspect').hidden=true;$('save').disabled=true;show('同じ入力で個体を生成中…');
  const mode=$('layout').value;const source=s.version===current.version?current:base;const i=s.input;let slots;
  $('prototype').hidden=mode!=='prototype';
  if(mode==='version'){
@@ -48,7 +51,7 @@ async function arrange(s){
  const need=new Map();for(const s of slots)need.set(s.build.version,1+(need.get(s.build.version)||0));for(let z=old.length-1;z>=0;z--){const k=old[z].build.version,n=need.get(k)||0;if(n)need.set(k,n-1);else await old.splice(z,1)[0].close()}
  try{
  for(let j=0;j<slots.length;j++){const d=slots[j];let stage=old.find(x=>x&&x.build.version===d.build.version);if(stage)old.splice(old.indexOf(stage),1);else stage=await frame($('canvases'),d.build,d.label);
-   items.push(stage);stage.caption.textContent=d.label;stage.result=null;stage.box.hidden=false;stage.box.setAttribute('aria-busy','true');mountOrbit(stage);stage.box.style.order=j;stage.box.dataset.slot=j;
+   items.push(stage);stage.box.classList.remove('lead');stage.caption.textContent=d.label;stage.result=null;stage.box.hidden=false;stage.box.setAttribute('aria-busy','true');mountOrbit(stage);stage.box.style.order=j;stage.box.dataset.slot=j;
    const expect=d.expected||(mode==='version'&&d.build.version===s.version?s:{});
    stage.result=await stage.api.generate(d.input,expect);stage.box.removeAttribute('aria-busy');stage.caption.textContent=d.label+' · '+stage.result.data.dna.slice(0,8);
  }
@@ -57,6 +60,7 @@ async function arrange(s){
  if(mode==='family'&&i.cross){const d=anchor.result.data;if(items[0].result.data.dna!==d.parentADna||items[2].result.data.dna!==d.parentBDna)throw Error('親のDNAと子の出自が不一致');}
  const common=items[0].result.clips.filter(k=>items.every(x=>x.result.clips.includes(k)));if(!common.length)throw Error('共通して再生できる動作がありません');
  const changed=!common.includes(clip);if(changed)clip=common.includes('Idle')?'Idle':common[0];
+ $('focusPane').replaceChildren(new Option('全体','all'),...slots.map((d,j)=>new Option(d.label,j)));$('focusPane').disabled=false;spotlight(slots.length===3?'1':'all');
  $('motion').replaceChildren(...common.map(k=>new Option(pretty(k),k)));$('motion').value=clip;pose();syncDuration();
  const d=anchor.result.data;active={schema:1,mode,version:anchor.build.version,input:d.input,specimen:d.specimen,dna:d.dna,parentADna:d.parentADna,parentBDna:d.parentBDna};
  if(mode==='family')lastFamily=clone(active);

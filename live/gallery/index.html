@@ -10,7 +10,8 @@
 </fieldset></details>
 <div id="prototype" class="controls" hidden><label>比較対象 <select id="proposal"><option value="moon-ear">月耳獣と四足獣</option><option value="ridge-drake">巌肩竜と飛膜竜</option></select></label><label>造形 <select id="ink"><option value="silhouette">輪郭</option><option value="clay">無彩色</option><option value="full">通常色</option></select></label></div>
 <p id="status" class="status" role="status">生成器を準備中</p>
-<small class="hint">視点・動作・時刻は全枠共通です。ドラッグで回転、スマホでは横に送って比較できます。</small>
+<small class="hint">視点・動作・時刻は全枠共通です。ドラッグで回転、スマホでは見たい枠をタップして拡大できます。</small>
+<label class="mobileFocus">拡大する枠 <select id="focusPane" disabled><option value="all">全体</option></select></label>
 <div id="canvases" class="stage" aria-label="同時刻の比較"></div>
 <fieldset id="camera" disabled class="well">
 <div class="controls"><button id="play" type="button">▶ 再生</button><select id="motion" aria-label="動作"></select><label class="time">時刻 <input class="time" type="range" id="time" step=".01" value="0" min="0" max="4.5"></label><output id="sec">0.00 秒</output><small id="load" title="Unityが実際に描画している各枠のうち最も遅い値"></small></div>

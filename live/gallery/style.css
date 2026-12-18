@@ -2,3 +2,16 @@
 @media(pointer:coarse){button,select,input:not([type=checkbox]),nav a,summary{min-height:44px}.stage{overscroll-behavior-inline:contain}.stage iframe{pointer-events:none}label{flex-wrap:wrap}}
 
 .orbit-surface{position:absolute;inset:34px 0 0;cursor:grab;touch-action:pan-x pan-y}.orbit-surface[data-drag]{cursor:grabbing}@media(pointer:coarse){.orbit-surface{pointer-events:none}}
+
+.mobileFocus{display:none}
+@media(max-width:680px){
+ .mobileFocus{display:flex;margin:4px 0}
+ #canvases.stage{display:grid;grid-auto-flow:row dense;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;scroll-snap-type:none}
+ #canvases>figure{border-radius:3px;min-width:0}#canvases>figure:only-child{grid-column:1/-1}
+ #canvases:has(figure:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+ #canvases iframe{height:clamp(105px,17vh,150px);pointer-events:none}
+ #canvases figure.lead iframe,#canvases figure:only-child iframe{height:clamp(155px,25vh,220px)}
+ #canvases.spotlight{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #canvases figure.lead{grid-column:1/-1;grid-row:1;border-color:var(--accent)}
+ #canvases figcaption{font-size:11px;padding:3px 5px;min-height:38px;display:flex;align-items:center}
+}
