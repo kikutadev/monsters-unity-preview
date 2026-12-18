@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>無記名評価 | monsters</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="review.css">
+</head>
+<body>
+<header>
+<strong>MONSTERS / 生成ギャラリー</strong>
+<nav><a href="../index.html">単体・器官</a><a href="./">親子・版の比較</a><a aria-current="page" href="review.html">無記名評価</a></nav>
+</header>
+<main>
+<h1>生成個体の見た目を確かめる</h1>
+<div class="controls"><label for="panel">評価セット</label><select id="panel" disabled>
+<option value="survey">未選別の抽選</option><option value="held">未見の別抽選</option>
+<option value="fixed">固定の回帰確認</option><option value="proposals">試案の比較（版は非表示）</option>
+</select></div>
+<p id="panelNote" class="hint">最初に全身を見ます。次へ進むまで顔や動きは表示しません。</p>
+<p id="status" class="status" role="status">生成条件を読み込み中</p>
+<div class="controls"><button type="button" id="start" class="primary" hidden>無記名評価を始める</button><button type="button" id="aggregate" hidden>取り込んだ回答の集計を見る</button></div>
+<section id="observe" hidden aria-labelledby="step">
+<div class="review-bar"><h2 id="step" tabindex="-1"></h2><output id="progress"></output></div>
+<div id="reviewStage" class="stage" aria-label="無記名のUnity生成個体"></div>
+<div class="controls" id="motion" hidden><button type="button" id="play">▶ 等速で見る</button><output id="clock"></output></div>
+<p id="viewHint" class="hint" role="status"></p>
+<form id="answer" autocomplete="off">
+<fieldset id="choices" class="well" disabled>
+<legend>今の見え方で答える</legend>
+<fieldset id="rating">
+<div class="review-choices"><span id="wantLabel">仲間にしたい？</span>
+<div class="controls" role="group" aria-labelledby="wantLabel">
+<label><input type="radio" name="want" value="yes">はい</label>
+<label><input type="radio" name="want" value="no">いいえ</label>
+<label><input type="radio" name="want" value="unsure">迷う</label>
+</div></div>
+<div class="review-choices"><span id="impressionLabel">第一印象（複数可）</span>
+<div class="controls" role="group" aria-labelledby="impressionLabel">
+<label><input type="checkbox" name="impression" value="cool">かっこいい</label>
+<label><input type="checkbox" name="impression" value="cute">かわいい</label>
+<label><input type="checkbox" name="impression" value="uncanny">不気味</label>
+<label><input type="checkbox" name="impression" value="other">その他</label>
+<label><input type="checkbox" name="impression" value="none">印象なし</label>
+</div></div>
+<label class="review-reason" for="reason" id="reasonLabel">理由（任意）</label>
+<textarea id="reason" name="reason" maxlength="1000" rows="2"></textarea>
+</fieldset>
+<div class="controls review-actions"><button type="submit" id="submit" class="primary">記録して次へ</button><button type="button" id="skip">無回答で進む</button></div>
+</fieldset>
+</form>
+</section>
+<section id="result" hidden aria-labelledby="resultTitle">
+<h2 id="resultTitle">集計</h2>
+<p id="counts"></p>
+<p class="hint">評価セットは混ぜていません。ここにあるのは観察の回答で、採用判定や発生確率ではありません。</p>
+<div id="totals" class="chart"></div>
+<div id="pairs" class="chart"></div>
+<details id="issues" hidden><summary>失敗・重複の内訳</summary><ul id="issueRows"></ul></details>
+<button type="button" id="again">別の回答を始める</button>
+</section>
+<details id="storage"><summary>回答の保存・受け渡し</summary>
+<p class="hint">同じブラウザでは途中から再開できます。書き出した回答には、再集計に必要な個体IDと回答を含みます。</p>
+<div class="controls"><button type="button" id="export" disabled>回答を書き出す</button><label>回答ファイルを加える <input type="file" id="import" accept="application/json,.json" disabled></label></div>
+<p id="saveStatus" class="hint" role="status"></p>
+</details>
+</main>
+<script type="module" src="review.js"></script>
+</body></html>

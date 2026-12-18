@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>指示一覧 | monsters</title>
+<style>
+:root{color-scheme:dark;font:16px/1.6 system-ui,sans-serif;background:#101c24;color:#edf5f7}
+body{max-width:52rem;margin:2rem auto;padding:0 1rem;overflow-wrap:anywhere}h1{font-size:1.6rem}h2{font-size:1.15rem;margin-bottom:0}
+section{margin:2rem 0}small,p{color:#b8cbd3}ul{list-style:none;padding:0}li{padding:.65rem 0;border-top:1px solid #354955}
+b{font-variant-numeric:tabular-nums;color:#99eedb}li p{margin:.25rem 0 0;white-space:pre-wrap;color:inherit}
+a{color:#99eedb}nav{display:flex;gap:1rem}button{font:inherit}
+</style></head><body>
+<nav><a href="./">‹ モーションを見る</a><button id="refresh" type="button">最新を表示</button></nav>
+<h1>指示一覧</h1>
+<p id="status" role="status"></p><p id="count"></p><main id="drafts"></main>
+<button id="more" type="button" hidden>以前の指示を表示</button>
+<script src="direction-sync.js"></script>
+<script src="direction-store.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), main=$("drafts"), count=$("count"), status=$("status"), more=$("more");
+const names={key:"姿勢",hold:"保持",pin:"接地固定",path:"軌道",contact:"接地",start:"ここで動き始める",stop:"ここで動きを止める"};
+let page=0, busy=false;
+function add(parent,tag,text){
+  const el=document.createElement(tag);if(text!=null)el.textContent=text;parent.append(el);return el;
+}
+function render(drafts, append=false){
+  if(!append)main.replaceChildren();
+  const current=main.children.length;
+  for(const {source,state} of drafts){
+    const section=add(main,"section"),input=source.input,doc=state.doc;
+    const parent=p=>p?.recipe?p.recipe+" (seed "+p.seed+")":"保存済みの親";
+    const individual=input.cross ? parent(input.a)+" × "+parent(input.b)+" ／ 交配seed "+input.crossSeed+"・候補 "+(input.candidate+1) : parent(input.a);
+    add(section,"h2",individual+" ／ "+source.clip);
+    add(section,"small","体格 "+input.size+"・成熟 "+input.maturity+" ／ "+source.build);
+    const list=add(section,"ul");
+    for(const item of [...doc.items].sort((a,b)=>a.us-b.us)){
+      const li=add(list,"li"),at=item.us/1e6+(item.us!==item.end?"〜"+item.end/1e6:"")+"秒";
+      add(li,"b",[at,item.label||"全身",item.kind||names[item.mark?.kind]||names[item.type],item.view?"視点あり":"",item.enabled===false?"休止中":""].filter(Boolean).join(" ／ "));
+      if(item.type==="note")add(li,"p",item.text);
+    }
+    if(doc.warp?.length)add(section,"p","全身の時間伸縮："+doc.warp.length+"点");
+    section.dataset.items=doc.items.length;
+  }
+  const number=Array.from(main.children,s=>Number(s.dataset.items)).reduce((a,b)=>a+b,0);
+  count.textContent=current||drafts.length ? main.children.length+"案・指示 "+number+"件を表示" : "まだ指示はありません。";
+}
+function local(){
+  try {render(window.readMotionDirections().drafts);}
+  catch {count.textContent="端末の保存領域を読み取れません。";}
+}
+async function load(append=false,starting=false){
+  if(busy)return;
+  if(!window.directionSync){
+    status.textContent="このプレビューでは、端末内にある指示だけを表示しています。";
+    local();return;
+  }
+  busy=true;more.disabled=true;$("refresh").disabled=true;
+  let claimed=false;
+  try {
+    if(starting) claimed=await window.directionSync.claim();
+    if(!append)page=0;
+    if(!append) {
+      status.textContent=claimed?"このブラウザの指示も取り込んでいます。":"共有された指示を読み込み中…";
+      await window.directionSync.flush();
+    }
+    const data=await window.directionSync.list(page);
+    render(data.drafts.map(entry=>entry.value),append);
+    more.hidden=!data.more;page++;
+    status.textContent="";
+  }catch(error){
+    more.hidden=true;
+    const hadLink=starting && initialLink;
+    if(error.status===401||error.status===403)
+      status.textContent=hadLink?"このアクセスリンクは使用済みか期限切れです。以下はこのブラウザの指示です。":"共有された指示を見るにはアクセスリンクで開いてください。以下はこのブラウザの指示です。";
+    else status.textContent="共有された指示を取得できませんでした。以下はこのブラウザの指示です。";
+    if(!append)local();
+  }finally{busy=false;more.disabled=false;$("refresh").disabled=false;}
+}
+const initialLink=new URLSearchParams(location.hash.slice(1)).has("access");
+more.onclick=()=>load(true);
+$("refresh").onclick=()=>load();
+load(false,true);
+window.addEventListener("pageshow",e=>{if(e.persisted)load();});
+window.addEventListener("online",()=>load());
+window.addEventListener("hashchange",()=>{
+  if(new URLSearchParams(location.hash.slice(1)).has("access"))location.reload();
+});
+</script></body></html>

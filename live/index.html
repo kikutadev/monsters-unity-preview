@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>monsters | 開発ギャラリー</title>
+
+<link rel="stylesheet" href="direction.css">
+<link rel="stylesheet" href="direction-workbench.css">
+</head>
+<body>
+<main id="stage" aria-label="monsters 3Dモーションプレビュー">
+<canvas id="unity-canvas" aria-label="生成されたモンスターの3D表示"></canvas>
+<div id="viewInput" aria-label="部位をタップして指示。ドラッグで視点を回す"></div><span id="targetPin" hidden aria-hidden="true"></span>
+<section class="panel" id="generatePanel" aria-label="個体と表示">
+<header><h1>monsters <small>モーションレビュー</small></h1></header>
+<details id="specSettings"><summary><span id="specimen">モンスター生成エンジン</span></summary><div class="trayItems">
+<details id="details">
+<summary>個体を生成</summary>
+<div class="row">
+<label>種類<select id="mode"><option value="founder">始祖</option><option value="cross">配合候補</option></select></label>
+</div>
+<div class="row">
+<label>始祖 / 親A<select id="parentA"></select></label>
+<label>個体seed<input id="founderSeed" type="number" min="0" max="4294967295" step="1" required></label>
+</div>
+<div class="row" id="parentBRow">
+<label>親B<select id="parentB"></select></label>
+<label>個体seed<input id="parentBSeed" type="number" min="0" max="4294967295" step="1" required></label>
+</div>
+<div class="row" id="crossRow">
+<label>交配seed<input id="seed" type="number" min="0" max="4294967295" step="1" value="20309" required></label>
+<label>候補 (1–36)<input id="candidate" type="number" min="1" max="36" step="1" value="18" required></label>
+</div>
+<div class="row">
+<label>体格<input id="size" type="number" min=".001" max="3" step="any" value=".9" required></label>
+<label>成熟<input id="maturity" type="number" min="0" max="1" step="any" value=".48" required></label>
+<button id="generate" class="primary" disabled>生成する</button>
+</div>
+<div class="row">
+<label class="check"><input id="trialMorphology" type="checkbox">試作の形・動き</label>
+<label class="check"><input id="trialTail" type="checkbox">試作の尾突起</label>
+</div>
+<div class="row">
+<button id="randomFounder" disabled>始祖のseedを振る</button>
+<button id="useA" disabled>表示個体を親Aに</button>
+<button id="useB" disabled>親Bに</button>
+</div>
+</details>
+<details id="partsDetails">
+<summary>発生器官</summary>
+<div class="row">
+<label>器官<select id="kind" aria-describedby="partInfo" disabled></select></label>
+<button id="representative" disabled>代表個体を開く</button>
+</div>
+<div class="row">
+<label>表示<select id="inspect" disabled><option value="highlight">全身で強調</option><option value="context">周囲を淡く</option><option value="isolate">部位だけ</option></select></label>
+</div>
+<p id="partInfo" class="muted" aria-live="polite" style="white-space:pre-line">個体を生成すると接続を確認できます。</p>
+<details id="partBindings" hidden><summary id="partBindingCount">表示面と変形関節</summary><ul id="partBindingRows"></ul></details>
+</details>
+<div class="row"><button id="share" disabled>現在の再現URL</button><a id="replay" class="muted" target="_blank" rel="noopener" hidden>別タブで開く</a></div>
+</div></details><div id="status" role="status">Unity 起動中</div>
+</section>
+<div id="meta">Motion review<br>軽量表面 / C#実動作<br><span id="buildVersion"></span></div>
+<span id="tapHint">部位を選んで指示 · ドラッグで視点を回す</span>
+<div class="panel" id="motionPanel" aria-label="再生操作">
+<button id="play" type="button" aria-label="再生" title="再生 / 一時停止（Space）" disabled>▶</button>
+<div id="frameSteps"><button id="prevFrame" type="button" aria-label="一コマ戻る" title="一コマ戻る（←）" disabled>◀</button><button id="nextFrame" type="button" aria-label="一コマ進む" title="一コマ進む（→）" disabled>▶</button></div>
+<input type="range" id="time" min="0" max="4.5" step=".001" value="0" aria-label="再生時刻" disabled>
+<button id="atTime" type="button" disabled aria-label="この時点の全身に指示" title="この時点の全身に指示"><span id="timeText">0.00 秒</span></button>
+<div id="playbackDirect"><div id="playbackOptions">
+<select id="clip" title="動作" aria-label="動作" disabled><option>起動中</option></select>
+<select id="speed" title="再生速度" aria-label="再生速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+</div></div>
+<details id="playbackSettings"><summary title="再生・視点の設定" aria-label="再生設定">⋯</summary><div id="playbackSheet">
+<div id="playbackNarrow"></div>
+<div class="row" id="motionOptions" style="align-items:center;display:none">
+<label id="turnHeading">進路<select id="direction" aria-label="旋回角"><option value="1">左 60°</option><option value="-1">右 60°</option><option value="1.5">左 90°</option><option value="-1.5">右 90°</option></select></label>
+<label class="check" id="turnMode"><input id="repeatTurn" type="checkbox">連続</label>
+<label class="check" id="finMode"><input id="coast" type="checkbox">惰性</label>
+<label id="gaitMode">歩容<select id="gait" aria-label="歩容"></select></label>
+<label id="cueMode">刺激<select id="cue" aria-label="刺激方向"><option value="Alternate">交互</option><option value="Quiet">なし</option><option value="Left">左</option><option value="Right">右</option><option value="OutsideLeft">左・一歩先</option><option value="OutsideRight">右・一歩先</option></select></label>
+<span id="cueEvent" ></span>
+</div>
+
+<label class="check"><input id="follow" type="checkbox" checked>カメラ追従</label>
+<div class="row"><label>水平回転<input type="range" id="yaw" min="-180" max="180" step="1" value="-22"></label>
+<label>俯角<input type="range" id="pitch" min="-30" max="89.99" step="1" value="12"></label>
+<label>拡大<input type="range" id="zoom" min=".5" max="4" step=".05" value="1.35"></label></div>
+<div class="row"><button id="reset">視点を戻す</button><button id="restart" disabled>最初から再生</button></div></div></details>
+</div>
+<details id="reviewPanel" class="panel">
+<summary id="reviewSummary">指示パネル</summary>
+<button id="jumpDirections" type="button">指示一覧へ</button>
+<div id="reviewScroll">
+<p id="reviewEmpty">気になる部位をタップ。全身への指示は再生バーの秒数から。</p>
+<p id="reviewNotice" role="status" hidden></p>
+<section id="allInstructions" aria-label="指示一覧">
+<div class="list-heading"><h2 id="directionsHeading" tabindex="-1">指示一覧</h2><button id="dRefresh" type="button" aria-label="最新の指示を読み込む">更新</button></div>
+<p id="dListStatus" class="review-caption" role="status"></p>
+<div id="dAllList"></div>
+</section>
+</div>
+</details>
+<div id="message"><div id="loadingText">Unity WebGL を読み込み中</div><progress id="progress" max="1" value="0"></progress></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const canvas=$("unity-canvas"), stage=$("stage"), viewInput=$("viewInput");
+// Compact playback takes priority on handhelds. Both drawers remain
+// independently accessible; shrinking the viewport never traps Share
+// underneath the playback controls.
+const compact=matchMedia("(max-width:620px), (max-height:540px)");
+const narrowReview=matchMedia("(max-width:780px)");
+function fitReview(){
+ $("reviewPanel").open=!narrowReview.matches;
+}
+narrowReview.addEventListener("change",fitReview);fitReview();
+$("reviewSummary").addEventListener("click",e=>{if(!narrowReview.matches)e.preventDefault()});
+const compactPlayback=matchMedia("(max-width:1000px)");
+function fitPlayback(){
+ $(compactPlayback.matches?"playbackNarrow":"playbackDirect").append($("playbackOptions"));
+}
+compactPlayback.addEventListener("change",fitPlayback);fitPlayback();
+function fitPanel(){if(compact.matches)$("details").open=false;}
+compact.addEventListener('change',fitPanel);fitPanel();
+let catalog=null, displayed=null, restore=null, restoreStarted=false, notice="", checkRepresentative=false;
+const parentSlots=[
+ {recipe:$("parentA"),seed:$("founderSeed"),saved:null},
+ {recipe:$("parentB"),seed:$("parentBSeed"),saved:null}
+];
+const snapshotValue="@sample";
+const known=id=>catalog?.founders.some(f=>f.id===id);
+function parentInputs(slot,p){
+ slot.recipe.querySelector(`option[value="${snapshotValue}"]`)?.remove();
+ slot.saved=p?.snapshot||null;
+ if(slot.saved){
+   slot.recipe.add(new Option("指定したDNA",snapshotValue));slot.recipe.value=snapshotValue;
+   slot.seed.value="";
+ }else{
+   const recipe=catalog?.founders.find(r=>r.id===p?.recipe)||catalog?.founders[0];
+   slot.recipe.value=recipe?.id??"";
+   slot.seed.value=p?.seed??recipe?.seed??"";
+ }
+}
+for(const slot of parentSlots)slot.recipe.onchange=()=>{
+ if(slot.recipe.value!==snapshotValue)parentInputs(slot,{recipe:slot.recipe.value});
+ mode();
+};
+let requested=null;
+const hash=new URLSearchParams(location.hash.slice(1));
+if(hash.has("lf"))try{requested=JSON.parse(hash.get("lf"));}catch{notice="再現URLを読み取れません。";}
+const gaitNames={Walk:"歩行",Trot:"速歩",Canter:"駈歩",Gallop:"襲歩",Bound:"跳びかかり",Run:"走行",Tripod:"交互三脚"};
+const clipNames={Idle:"待機",Walk:"歩行",Flare:"威嚇・攻撃動作",Flexion:"器官屈伸",Flight:"飛行",Recoil:"反動",Circuit:"離着陸",Turn:"方向転換"};
+
+let instance=null, state=null, draggingTime=false;
+let pointer=null, lastX=0,lastY=0;
+function send(method,value){if(instance)instance.SendMessage("MotionPreview",method,String(value));}
+function mode(){
+ const cross=$("mode").value==="cross";
+ for(const id of ["parentBRow","crossRow"]){
+   $(id).style.display=cross?"flex":"none";
+   for(const e of $(id).querySelectorAll("input,select"))e.disabled=!cross;
+ }
+ for(const [i,slot] of parentSlots.entries())slot.seed.disabled=(i===1&&!cross)||slot.recipe.value===snapshotValue;
+ $("randomFounder").disabled=!instance||!state||state.busy||parentSlots[0].recipe.value===snapshotValue;
+}
+$("mode").onchange=mode;
+mode();
+function status(text,error=false){$("status").textContent=text;$("status").classList.toggle("error",error);}
+function sync(){
+ if(window.LFRankStudy)window.LFRankStudy.sync();
+ if(!state)return;
+ const disabled=!instance||state.busy||!catalog;
+ $("kind").disabled=disabled;
+ $("representative").disabled=disabled||!catalog?.kinds.find(k=>k.id===$("kind").value)?.representative;
+ $("share").disabled=disabled||!!state.error||!displayed;
+ $("useA").disabled=$("useB").disabled=disabled||!!state.error||!displayed?.specimen;
+ $("inspect").disabled=disabled||!displayed;
+ if(catalog&&!disabled&&requested&&!restoreStarted){
+   restoreStarted=true;
+   if(requested.version!==catalog.version)notice="記録とこのビルドの生成器版が違うため、自動復元しません。";
+   else if(validRestore(requested)){restore=requested;loadInputs(requested.input);submit(requested.input);return;}
+   else notice="この再現URLの生成入力は使えません。";
+ }
+ const choices=state.gaits||[];
+ if($("gait").dataset.choices!==choices.join()){
+   $("gait").replaceChildren(...choices.map(g=>new Option(gaitNames[g]||g,g)));
+   $("gait").dataset.choices=choices.join();
+ }
+ if(state.gait&&$("gait").value!==state.gait)$("gait").value=state.gait;
+ if(restore&&!state.busy){
+   const saved=restore;restore=null;
+   const ok=!state.error&&applyRestore(saved);
+   if(saved.done)saved.done(!!ok);
+   if(ok&&typeof saved.instructionId==="string")void window.motionNotes?.resumeItem(saved.instructionId);
+ }
+
+ $("generate").disabled=disabled;
+ mode();
+
+ $("clip").disabled=disabled||!state.clips.length;
+ $("atTime").disabled=disabled||!displayed||!!state.error;
+ $("play").disabled=disabled||!state.clips.length;
+ $("time").disabled=$("restart").disabled=$("prevFrame").disabled=$("nextFrame").disabled=disabled||!state.clips.length;
+ const turn=state.clip==="Turn",water=state.swimmer&&state.axial&&(turn||state.clip==="Walk");
+ const cue=state.clip==="Idle"||state.clip==="Recoil";
+ const stride=state.clip==="Walk"&&choices.length>1;
+ for(const [key,show] of Object.entries({motionOptions:water||turn||cue||stride,gaitMode:stride,turnMode:turn,turnHeading:turn,
+     finMode:water,cueMode:cue,cueEvent:cue})){
+   $(key).style.display=show?"flex":"none";
+ }
+ $("cueEvent").textContent=state.cueStrength&&state.gestureTime>.09&&state.gestureTime<1.9?
+     (state.cueSide<0?"← 左から":"右から →"):"";
+ $("specimen").textContent=state.specimen||"モンスター生成エンジン";
+ if(state.busy){status("C#で個体を生成中");$("message").hidden=false;$("loadingText").textContent="DNAから身体を生成中";$("progress").hidden=true;}
+ else {$("message").hidden=true;status(state.error||notice||"生成済み / 操作できます",!!state.error||!!notice);}
+ if([...$("clip").options].map(o=>o.value).join(",")!==state.clips.join(",")){
+   $("clip").replaceChildren(...state.clips.map(c=>new Option(clipNames[c]||c,c)));
+ }
+ const drive=$("clip").querySelector('option[value="Walk"]');
+ if(drive)drive.textContent=state.axial?(state.swimmer?"遊泳":"這行"):"歩行";
+ $("clip").value=state.clip;$("play").textContent=state.playing?"Ⅱ":"▶";$("play").setAttribute("aria-label",state.playing?"一時停止":"再生");
+ $("time").max=state.duration;
+ if(!draggingTime)$("time").value=state.time;
+ $("timeText").textContent=Number($("time").value).toFixed(2)+" 秒";
+ $("meta").textContent=state.triangles.toLocaleString()+" tris · "+Math.round(state.fps)+" fps";
+ if(!disabled)refreshParts();
+ window.motionNotes?.sync();
+}
+window.LFPreviewReport=raw=>{try{state=JSON.parse(raw);window.LFPreviewState=state;sync();}catch(e){status("State error: "+e.message,true);}};
+function picker(id,entries){
+ const target=$(id);
+ target.replaceChildren(...entries.map(r=>new Option(r.name+(r.prototype?"（試作）":""),r.id)));
+}
+window.LFPreviewGallery=raw=>{
+ try{
+   const data=JSON.parse(raw);
+   if(data.version){
+     catalog=data;$("buildVersion").textContent=data.version;["parentA","parentB"].forEach(id=>picker(id,catalog.founders));picker("kind",catalog.kinds);
+     parentInputs(parentSlots[1],catalog.founders[5]?{recipe:catalog.founders[5].id}:null);
+   }else if(data.input){
+     if(!displayed&&!$("parentA").dataset.chosen)loadInputs(data.input);
+     displayed=data;window.LFGallerySpecimen=data;
+     fitPanel();
+     const select=$("kind"),selected=select.value;
+     select.querySelector("optgroup")?.remove();
+     const derived=data.parts.filter(p=>p.kind.startsWith("organ:"));
+     if(derived.length){
+       const group=document.createElement("optgroup");group.label="この個体の器官";
+       for(const p of derived){
+         const suffix=p.status==="unmapped"?"（表示未対応）":p.status==="shared"?"（共有面）":"";
+         group.append(new Option(p.id+suffix,p.kind));
+       }
+       select.append(group);
+     }
+     if([...select.options].some(o=>o.value===selected))select.value=selected;
+   }
+ }catch(e){notice="ギャラリー情報の読み込みに失敗しました: "+e.message;}
+};
+function loadInputs(r){
+ $("mode").value=r.cross?"cross":"founder";
+ if(r.a?.recipe||r.a?.snapshot)parentInputs(parentSlots[0],r.a);
+ if(r.b?.recipe||r.b?.snapshot)parentInputs(parentSlots[1],r.b);
+ $("candidate").value=r.candidate+1;
+ $("size").value=r.size;$("maturity").value=r.maturity;
+ if(r.cross)$("seed").value=r.crossSeed;
+ $("trialMorphology").checked=!!r.trialMorphology;
+ $("trialTail").checked=!!r.prototypeTailTips;
+ mode();
+}
+let selection="";
+function submit(r){
+ if(window.motionNotes?.close()===false)return false;
+ notice="";displayed=null;selection="";$("replay").hidden=true;$("parentA").dataset.chosen="1";
+ send("Generate",JSON.stringify(r));return true;
+}
+let partView=null;
+function refreshParts(){
+ const kind=$("kind").value;
+ if(partView?.specimen!==displayed||partView?.kind!==kind||partView?.representative!==checkRepresentative){
+   const entries=displayed?.parts?.filter(p=>p.kind===kind)||[];
+   const bindings=new Map();
+   for(const p of entries)for(const b of p.bindings||[]){
+     const item=bindings.get(b.id)||{id:b.id,joint:b.joint,shared:new Set()};
+     for(const id of b.sharedWith||[])item.shared.add(id);
+     bindings.set(b.id,item);
+   }
+   const ids=[...new Set(entries.flatMap(p=>p.surfaces||[]))];
+   const states={absent:"未発生",unmapped:"発生済み・表示未対応",mapped:"表示面あり",shared:"共有面あり・単独では切り出せません"};
+   const actual=entries.filter(p=>p.id);
+   const info=entries.map(p=>{
+     const state=p.status||(!p.id?"absent":p.surfaces?.length?(p.reason?"shared":"mapped"):"unmapped");
+     const context=p.id?[p.id,p.parent&&"親 "+p.parent,p.joint&&"器官関節 "+p.joint].filter(Boolean).join(" · "):"";
+     return [states[state],context,p.reason].filter(Boolean).join(" ｜ ");
+   }).join("\\n");
+   const summary=$("partInfo");
+   summary.textContent=info||"個体を生成すると接続を確認できます。";
+   if(checkRepresentative&&!actual.length&&info)summary.textContent="代表入力： "+info;
+   const list=$("partBindings"),rows=[...bindings.values()];
+   list.hidden=!rows.length;
+   $("partBindingCount").textContent="表示面と変形関節（"+rows.length+"面）";
+   $("partBindingRows").replaceChildren(...rows.map(b=>{
+     const li=document.createElement("li");
+     li.textContent=b.id+" → "+b.joint+(b.shared.size?"（共有: "+[...b.shared].join(" / ")+"）":"");
+     return li;
+   }));
+   partView={specimen:displayed,kind,representative:checkRepresentative,ids};
+ }
+ $("inspect").disabled=!displayed||!partView.ids.length;
+ const value=[$("inspect").value,...partView.ids].join("|");
+ if(value!==selection){selection=value;send("InspectParts",value);window.motionNotes?.viewChanged();}
+}
+$("kind").onchange=()=>{checkRepresentative=false;refreshParts();};
+$("inspect").onchange=refreshParts;
+$("representative").onclick=()=>{
+ const kind=catalog.kinds.find(r=>r.id===$("kind").value);
+ const recipe=catalog.founders.find(r=>r.id===kind?.representative);
+ if(!recipe){notice="代表入力は未登録です。";sync();return;}
+ const input={generationVersion:2,a:{recipe:recipe.id,seed:recipe.seed},cross:false,
+   candidate:0,size:.9,maturity:.48,prototypeTailTips:kind.prototypeTailTips??!!kind.prototype,
+   trialMorphology:!!kind.trialMorphology};
+ checkRepresentative=true;loadInputs(input);submit(input);
+};
+function validRestore(s){
+ const r=s.input, parent=p=>typeof p?.snapshot==="string"&&p.snapshot.length<=4096&&p.snapshot.startsWith("g1.")||
+   known(p?.recipe)&&Number.isInteger(p.seed)&&p.seed>=0&&p.seed<=4294967295;
+ const current=r&&(r.a?.recipe||r.a?.snapshot);
+ return !!r&&(current ? parent(r.a)&&(!r.cross||parent(r.b)) : known(r.founderA)&&(!r.cross||known(r.founderB)))&&
+   Array.isArray(s.view)&&s.view.length===3&&s.view.every(Number.isFinite)&&Number.isFinite(s.time);
+}
+function applyRestore(s){
+ if(["dna","parentADna","parentBDna"].some(k=>s[k]&&s[k]!==displayed?.[k])){
+   notice="復元した親または子のDNAが記録と一致しません。";return false;
+ }
+ loadInputs(displayed.input);
+ if(s.kind&&[...$("kind").options].some(o=>o.value===s.kind)){$("kind").value=s.kind;$("partsDetails").open=true;}
+ if(["highlight","context","isolate"].includes(s.inspect))$("inspect").value=s.inspect;
+ ["yaw","pitch","zoom"].forEach((id,i)=>$(id).value=s.view[i]);setView();
+ $("follow").checked=!!s.follow;$("follow").onchange();
+ if(state.clips.includes(s.clip))send("SelectClip",s.clip);
+ else if(s.clip){notice="記録の動作は現在の個体では未対応です。";return false;}
+ $("direction").value=s.direction??"1";$("cue").value=s.cue??"Alternate";
+ $("gait").value=s.gait||"Walk";$("coast").checked=!!s.coast;trial();
+ $("repeatTurn").checked=!!s.repeatTurn;$("repeatTurn").onchange();
+ send("SetTime",s.time);send("SetPlaying","0");return true;
+}
+$("share").onclick=()=>{
+ if(!displayed||state?.busy)return;
+ const {input,dna,parentADna,parentBDna}=displayed;
+ const saved={version:catalog.version,input,dna,parentADna,parentBDna,kind:$("kind").value,
+   inspect:$("inspect").value,view:["yaw","pitch","zoom"].map(id=>Number($(id).value)),
+   follow:$("follow").checked,clip:state.clip,time:state.elapsed??Number($("time").value),repeatTurn:$("repeatTurn").checked,
+   gait:$("gait").value,direction:$("direction").value,cue:$("cue").value,coast:$("coast").checked};
+ const url=new URL(location.href);url.hash=new URLSearchParams({lf:JSON.stringify(saved)}).toString();
+ $("replay").href=url;$("replay").hidden=false;
+ history.replaceState(null,"",url);
+};
+function generate(){
+ const read=id=>Number($(id).value);
+ const cross=$("mode").value==="cross";
+ for(const id of ["founderSeed","parentBSeed","seed","candidate","size","maturity"])
+   if(!$(id).disabled&&!$(id).checkValidity()){$(id).reportValidity();return;}
+ const parent=slot=>slot.recipe.value===snapshotValue?{snapshot:slot.saved}:
+   {recipe:slot.recipe.value,seed:Number(slot.seed.value)};
+ checkRepresentative=false;
+ submit({generationVersion:2,a:parent(parentSlots[0]),b:cross?parent(parentSlots[1]):null,cross,
+   crossSeed:read("seed"),candidate:read("candidate")-1,size:read("size"),maturity:read("maturity"),
+   prototypeTailTips:$("trialTail").checked,trialMorphology:$("trialMorphology").checked});
+ if(compact.matches){$("details").open=false;$("specSettings").open=false;}
+}
+$("generate").onclick=generate;
+$("randomFounder").onclick=()=>{
+ $("mode").value="founder";mode();
+ $("founderSeed").value=crypto.getRandomValues(new Uint32Array(1))[0];
+ generate();
+};
+for(const [i,id] of ["useA","useB"].entries())$(id).onclick=()=>{
+ if(!displayed?.specimen||state?.busy)return;
+ parentInputs(parentSlots[i],displayed.specimen);
+ $("mode").value="cross";mode();
+};
+function trial(){window.motionNotes?.close();send("SetMotionTrial",[$("direction").value,$("cue").value,$("coast").checked?1:0,$("gait").value||"Walk"].join(","));}
+for(const id of ["direction","cue","coast","gait"])$(id).onchange=trial;
+$("clip").onchange=()=>{if(window.motionNotes?.close()!==false)send("SelectClip",$("clip").value)};
+$("restart").onclick=()=>{seekReview(0);send("SetPlaying","1")};
+$("repeatTurn").onchange=()=>{window.motionNotes?.close();send("SetTurnLoop",$("repeatTurn").checked?"1":"0")};
+$("play").onclick=()=>{
+ if(!state)return;
+ const play=!state.playing;
+ window.motionNotes?.suspend();send("SetPlaying",play?"1":"0");
+};
+$("speed").onchange=()=>send("SetSpeed",$("speed").value);
+$("follow").onchange=()=>{send("SetFollow",$("follow").checked?"1":"0");window.motionNotes?.viewChanged();};
+$("time").oninput=()=>seekReview(Number($("time").value));
+function seekReview(time){
+ if(!state||!Number.isFinite(time))return;
+ window.motionNotes?.suspend();
+ send("SetTime",Math.max(0,Math.min(state.duration,time)));
+ $("timeText").textContent=Number($("time").value).toFixed(2)+" 秒";
+}
+function stepFrame(delta){seekReview((state?.time??0)+delta/60);}
+$("prevFrame").onclick=()=>stepFrame(-1);
+$("nextFrame").onclick=()=>stepFrame(1);
+$("time").addEventListener("pointerdown",()=>draggingTime=true);
+for(const ev of ["pointerup","pointercancel","lostpointercapture"])window.addEventListener(ev,()=>draggingTime=false);
+// Maintain the horizontal framing of a review shot on a portrait screen.
+function setView(){
+ const r=canvas.getBoundingClientRect(),frameScale=Math.min(1,Math.max(1,r.width/Math.max(r.height,1))/1.4);
+ send("SetView",[$("yaw").value,$("pitch").value,Math.max(.5,Number($("zoom").value)*frameScale)].join(","));
+ window.motionNotes?.viewChanged();
+}
+new ResizeObserver(setView).observe(canvas);
+for(const id of ["yaw","pitch","zoom"])$(id).oninput=setView;
+$("reset").onclick=()=>{$("yaw").value=-22;$("pitch").value=12;$("zoom").value=1.35;setView();};
+let gesture=null;
+viewInput.addEventListener("pointerdown",e=>{if(pointer!==null){gesture=null;return}pointer=e.pointerId;lastX=e.clientX;lastY=e.clientY;gesture={x:lastX,y:lastY,moved:false,button:e.button};viewInput.setPointerCapture(pointer);});
+viewInput.addEventListener("pointermove",e=>{
+ if(pointer!==e.pointerId||!gesture)return;
+ if(!gesture.moved&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)<6)return;
+ gesture.moved=true;
+ let y=Number($("yaw").value)+(e.clientX-lastX)*.55;
+ y=((y+540)%360)-180;
+ $("yaw").value=y;$("pitch").value=Math.max(-30,Math.min(80,Number($("pitch").value)+(e.clientY-lastY)*.35));
+ lastX=e.clientX;lastY=e.clientY;setView();
+});
+function release(e){if(!e||e.pointerId===pointer){const id=pointer;pointer=null;gesture=null;draggingTime=false;if(id!==null&&viewInput.hasPointerCapture(id))viewInput.releasePointerCapture(id);}}
+viewInput.addEventListener("pointerup",e=>{if(pointer!==e.pointerId)return;const tap=gesture&&!gesture.moved&&gesture.button===0;release(e);if(tap)window.motionNotes?.pick(e.clientX,e.clientY)});
+for(const type of ["pointercancel","lostpointercapture"])viewInput.addEventListener(type,release);
+viewInput.addEventListener("wheel",e=>{e.preventDefault();$("zoom").value=Math.max(.5,Math.min(4,Number($("zoom").value)*Math.exp(-e.deltaY*.001)));setView();},{passive:false});
+for(const type of ["selectstart","contextmenu","dragstart"])stage.addEventListener(type,e=>{if(!e.target.matches("input,textarea,[contenteditable]"))e.preventDefault();});
+for(const type of ["touchstart","touchmove"])viewInput.addEventListener(type,e=>{if(e.cancelable)e.preventDefault();},{passive:false});
+function pause(){release();send("SetPlaying","0");}
+window.addEventListener("blur",pause);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();});
+if(innerWidth<=620)$("details").open=false;
+for(const [current,other] of [["details","partsDetails"],["partsDetails","details"]]){
+ $(current).addEventListener("toggle",()=>{if(innerWidth<=620&&$(current).open)$(other).open=false;});
+}
+const config={
+ arguments:[],
+ dataUrl:"Build/build.data.unityweb",
+ frameworkUrl:"Build/build.framework.js.unityweb",
+ codeUrl:"Build/build.wasm.unityweb",
+ streamingAssetsUrl:"StreamingAssets",
+ companyName:"monsters",
+ productName:"monsters",
+ productVersion:"gallery-3bb15191d09af4bf7c8a",
+ devicePixelRatio:Math.min(window.devicePixelRatio||1,1.5),
+ showBanner:(msg,type)=>{status(msg,type==="error");if(type==="error"){$("message").hidden=false;$("loadingText").textContent=msg;$("progress").hidden=true;}}
+};
+window.LFRankHost={
+ send,submit,setView,
+ ready:()=>!!instance&&!!catalog&&!!state&&!state.busy,
+ busy:()=>!!state?.busy,
+ displayed:()=>displayed,
+ orient:(yaw,pitch)=>{$("yaw").value=yaw;$("pitch").value=pitch;setView();}
+};
+// Replay this exact published engine, not old notes against new pose math.
+const previousEngine="gallery-272595a2c997c91daba0",currentEngine=config.productVersion;
+function hasEngine(version){return version===currentEngine||version===previousEngine;}
+let loaderUrl="Build/build.loader.js";
+if(requested?.version===previousEngine&&currentEngine!==previousEngine){
+ const base="engines/"+previousEngine+"/";
+ loaderUrl=base+"web.loader.js";config.productVersion=previousEngine;
+ config.dataUrl=base+"web.data.unityweb";config.frameworkUrl=base+"web.framework.js.unityweb";config.codeUrl=base+"web.wasm.unityweb";
+}
+const loader=document.createElement("script");loader.src=loaderUrl;
+loader.onload=()=>createUnityInstance(canvas,config,p=>$("progress").value=p).then(i=>{instance=i;setView();sync();}).catch(e=>{status(String(e),true);$("loadingText").textContent=String(e);$("progress").hidden=true;});
+loader.onerror=()=>{status("Unityの読み込みに失敗しました",true);$("loadingText").textContent="Unity loader not found";};
+document.body.appendChild(loader);
+</script>
+<script src="rank-study.js"></script>
+<script src="direction-sync.js"></script>
+<script src="direction-store.js"></script>
+<script src="direction-list.js"></script>
+<script src="direction-marks.js"></script>
+<script src="direction-curves.js"></script>
+<script src="direction-stage.js"></script>
+<script src="direction-time.js"></script>
+<script src="direction-workbench.js"></script>
+<script src="direction.js"></script>
+<script src="gallery-entry.js"></script>
+</body>
+</html>
