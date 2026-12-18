@@ -6,7 +6,7 @@ export function input(a,b=null,extra={}){return {generationVersion:2,a,b,cross:!
 export async function frame(where,build,title,showTitle=true,options={}){
  const box=el('figure'),caption=el('figcaption',{},title),f=el('iframe',{title});
  if(showTitle)box.append(caption);box.append(f);where.append(box);
- const loaded=new Promise((ok,no)=>{f.onload=ok;f.onerror=()=>no(Error('表示を準備できません'))});f.src='frame.html?front=0db7aad4467c'+(options.batch?'&batch=1':'');await loaded;
+ const loaded=new Promise((ok,no)=>{f.onload=ok;f.onerror=()=>no(Error('表示を準備できません'))});f.src='frame.html?front=12dcac9bccf8'+(options.batch?'&batch=1':'');await loaded;
  const api=f.contentWindow.galleryFrame;if(!api)throw Error('表示の初期化に失敗');try{await api.boot(build)}catch(e){await api.dispose();f.remove();box.textContent='生成器未記録：'+e.message;throw e}
  return {api,box,build,caption,async close(){await api.dispose();box.remove()}};
 }

@@ -1,4 +1,4 @@
-import {$,assets,download,el,frame,readLocal,saveLocal} from './shared.js?front=0db7aad4467c';
+import {$,assets,download,el,frame,readLocal,saveLocal} from './shared.js?front=12dcac9bccf8';
 
 const labels={survey:'未選別の抽選',held:'未見の別抽選',fixed:'固定の回帰確認',proposals:'試案の比較',heldPairs:'未見入力の前後比較'};
 const basePanels=['survey','held','fixed','proposals'];
@@ -330,10 +330,21 @@ $('import').onchange=async e=>{
 };
 
 try{
- const [builds,manifest]=await Promise.all([assets(),fetch('study.json',{cache:'no-cache'}).then(r=>{
-   if(!r.ok)throw Error();return r.json();
- })]);
- study=manifest;build=builds.current;
+ const builds=await assets(), old=[builds.baseline,...(builds.archives||[])].filter(x=>x?.study&&x.deck);
+ const asked=new URLSearchParams(location.search).get('version');
+ build=asked?[builds.current,...old].find(x=>x.version===asked):builds.current;
+ if(!build)throw Error('この評価版は未記録です');
+ if(old.length){
+   const selector=$('reviewBuild');selector.replaceChildren(new Option('現行の評価',builds.current.version),
+    ...old.map(x=>new Option('以前の評価 '+x.version,x.version)));
+   selector.value=build.version;$('reviewBuildRow').hidden=false;
+   selector.onchange=()=>{const url=new URL(location.href);
+    if(selector.value===builds.current.version)url.searchParams.delete('version');else url.searchParams.set('version',selector.value);
+    location.assign(url)};
+ }
+ const deck=await fetch(build.deck||'study.json',{cache:'no-cache'});
+ if(!deck.ok)throw Error('評価入力が見つからない');
+ study=await deck.json();
  if(!build?.study||study.schema!==1||study.buildVersion&&study.buildVersion!==build.version||
    basePanels.some(k=>!Array.isArray(study.panels?.[k])))throw Error();
  for(const rows of Object.values(study.panels)){

@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101720'/%3E%3Cpath d='M7 24V9l9 7 9-7v15' fill='none' stroke='%23b1d8b8' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>無記名評価 | monsters</title>
-<link rel="stylesheet" href="style.css?front=0db7aad4467c">
-<link rel="stylesheet" href="review.css?front=0db7aad4467c">
+<link rel="stylesheet" href="style.css?front=12dcac9bccf8">
+<link rel="stylesheet" href="review.css?front=12dcac9bccf8">
 </head>
 <body>
 <header>
@@ -15,6 +15,7 @@
 </header>
 <main>
 <h1>生成個体の見た目を確かめる</h1>
+<label id="reviewBuildRow" hidden>評価した生成器 <select id="reviewBuild"></select></label>
 <div class="controls"><label for="panel">評価セット</label><select id="panel" disabled>
 <option value="survey">未選別の抽選</option><option value="held">未見の別抽選</option>
 <option value="heldPairs" hidden disabled>未見の同じ入力で前後比較</option>
@@ -68,5 +69,5 @@
 <p id="saveStatus" class="hint" role="status"></p>
 </details>
 </main>
-<script type="module" src="review.js?front=0db7aad4467c"></script>
+<script type="module" src="review.js?front=12dcac9bccf8"></script>
 </body></html>

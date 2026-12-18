@@ -1,6 +1,6 @@
-import {$,el,assets,input,pretty,download,diffs} from './shared.js?front=0db7aad4467c';
-import {ScenePanel} from './batch-panel.js?front=0db7aad4467c';
-import {showTraits} from './batch-traits.js?front=0db7aad4467c';
+import {$,el,assets,input,pretty,download,diffs} from './shared.js?front=12dcac9bccf8';
+import {ScenePanel} from './batch-panel.js?front=12dcac9bccf8';
+import {showTraits} from './batch-traits.js?front=12dcac9bccf8';
 
 const {current,baseline:base,archives=[]}=await assets();
 const builds=new Map([current,base,...archives].filter(Boolean).map(x=>[x.version,x]));
