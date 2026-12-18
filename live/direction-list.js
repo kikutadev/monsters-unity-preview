@@ -46,8 +46,9 @@
     const doc=file.state.doc;
     const items=doc.items.filter(item=>item&&typeof item==="object");
     if(doc.warp?.length && !items.some(item=>item.type==="warp")){
-      items.push({id:"direction-warp-summary",type:"warp",us:0,end:file.state.duration??doc.end??0,
-        part:"",label:"全身",enabled:true,samples:doc.warp});
+      const anchor=doc.warp[0].anchor;
+      items.push({id:"direction-warp-summary",type:"warp",us:anchor?.us??0,end:anchor?.us??file.state.duration??doc.end??0,
+        baseUs:anchor?.baseUs,view:anchor?.view,part:"",label:"全身",enabled:true,samples:doc.warp});
     }
     return items.sort((a,b)=>(a.us??0)-(b.us??0));
   }
@@ -124,7 +125,7 @@
     requested=true;
     if(inFlight)return inFlight;
     if(!window.directionSync){
-      display(local,"この端末の指示");return;
+      display(local,"未共有の指示");return;
     }
     display(local,"指示を読み込み中…",true);
     const startingRevision=localRevision;
@@ -147,7 +148,8 @@
         display(withOverlays(cloud));
       }catch(error){
         cloud=null;
-        display(readLocal(),error?.status===401||error?.status===403?"この端末の指示":"共有を読み込めないため、この端末の指示を表示");
+        display(readLocal(),error?.status===401||error?.status===403?
+          "共有指示を見るにはアクセスリンクで接続してください。":"共有指示を読み込めませんでした。");
       }finally{inFlight=null;}
     })();
     return inFlight;

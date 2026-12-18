@@ -28,9 +28,14 @@ window.directionStore = function (api, source) {
   const identity = input => stable({...input, baseUs:0});
   const key = format + "/" + version + "/" + identity(source);
   const prior = key + "/previous";
-  let dirty = false, closed = false, modal, revision = 0, lastRaw = null;
+  let dirty = false, closed = false, modal, lastRaw = null;
   const synced = window.directionSync?.attach(key,{
-    status:text=>{if(!closed&&!dirty)api.status(text);},
+    status:text=>{
+      if(closed)return;
+      // An empty status from the outbox means the shared D1 record caught up.
+      if(!text)dirty=false;
+      api.status(text);
+    },
     apply:raw=>{
       if(closed||raw===lastRaw)return;
       if(open(raw,false)) {
@@ -60,7 +65,7 @@ window.directionStore = function (api, source) {
   // Validation returns a reason for read-only inspection or throws on malformed data.
   function validate(file) {
     check(obj(file) && file.format === format && Number.isInteger(file.version), "format / version");
-    if (file.version !== version) return "ファイルの形式版が違います";
+    if (file.version !== version) return "記録形式の版が違います";
     check(obj(file.source) && time(file.source.baseUs), "source.baseUs");
     const s = file.state;
     check(obj(s) && time(s.duration) && s.duration > 0, "duration");
@@ -85,6 +90,11 @@ window.directionStore = function (api, source) {
           "doc.warp["+i+"]");
       }
       check(w.at(-1).us === s.duration && w.at(-1).source === s.duration, "doc.warp 終点");
+      const anchor=w[0].anchor;
+      if(anchor!=null){
+        check(obj(anchor)&&valid(anchor.us)&&(anchor.baseUs==null||time(anchor.baseUs)),"doc.warp.anchor");
+        view(anchor.view,"doc.warp.anchor.view");
+      }
     }
     const points = new Map(api.s.frame.points.map(p => [p.id,p]));
     const ids = new Set(), keys = new Set();
@@ -215,11 +225,10 @@ window.directionStore = function (api, source) {
   }
   window.addEventListener("beforeunload",guard);
   function safeToLeave() {
-    return !dirty || window.confirm("このブラウザに保存できませんでした。バックアップを取らずに現在の案を閉じますか？");
+    return !dirty || window.confirm("未共有の指示があります。この画面を閉じると消える可能性があります。閉じますか？");
   }
   function save() {
     if (closed) return;
-    revision++;
     const raw=snapshot(), base=lastRaw;
     lastRaw=raw;
     try {
@@ -229,7 +238,7 @@ window.directionStore = function (api, source) {
       api.status("");
       return true;
     } catch {
-      const warning = "ブラウザに保存できません。「その他」でJSONをバックアップしてください";
+      const warning = "指示を保持できません。共有されるまで画面を開いたままにしてください。";
       if (!dirty) api.message(warning);
       dirty = true;
       if(raw!==base)synced?.save(base,raw);
@@ -253,7 +262,7 @@ window.directionStore = function (api, source) {
         if (api.s.doc.items.length || api.s.doc.warp?.length || hasPrevious())
           localStorage.setItem(prior, current);
       } catch {
-        if (!confirm("現在の案を端末に退避できません。切り替えますか？")) return false;
+        if (!confirm("現在の案を保持できません。切り替えますか？")) return false;
       }
     }
     const state = Object.fromEntries(fields.map(k => [k,file.state[k]]));
@@ -273,34 +282,6 @@ window.directionStore = function (api, source) {
     finally {if(!previous)synced?.load();}
     return false;
   }
-  async function importFile(file) {
-    if (!file || closed) return false;
-    const current = ++revision;
-    try {
-      if (file.size > 8*1024*1024) throw new Error("8 MiBを超えています");
-      const raw = await file.text();
-      if (closed) return false;
-      if (revision !== current) throw new Error("読み込み中に案が変わりました");
-      return open(raw,true);
-    } catch (e) {
-      if (!closed) api.message("指導を読み込めません。"+e.message);
-      return false;
-    }
-  }
-  function exportFile() {
-    const url = URL.createObjectURL(new Blob([snapshot()], {type:"application/json"}));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "monsters-direction-"+Date.now()+".json";
-    document.body.append(link);
-    try {
-      link.click();
-      api.status(dirty ? "書き出し済み・端末未保存" : "ファイルに書き出し済み");
-    } finally {
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url),60000);
-    }
-  }
   function destroy() {
     if (!safeToLeave()) return false;
     closed = true;
@@ -313,5 +294,5 @@ window.directionStore = function (api, source) {
     try { return !!localStorage.getItem(prior); }
     catch { return false; }
   }
-  return {save,load,exportFile,importFile,destroy,previous:()=>load(true),hasPrevious};
+  return {save,load,destroy,previous:()=>load(true),hasPrevious};
 };

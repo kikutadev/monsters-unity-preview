@@ -3,16 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23101720'/%3E%3Cpath d='M7 24V9l9 7 9-7v15' fill='none' stroke='%23b1d8b8' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>monsters | 開発ギャラリー</title>
-
+<script>
+if(document.querySelector('meta[name="motion-direction-entry"]')&&!new URLSearchParams(location.search).has("rank")){
+ document.documentElement.setAttribute("data-direction-loading","");
+ document.title="monsters | モーション指導";
+}
+</script>
 <link rel="stylesheet" href="direction.css">
 <link rel="stylesheet" href="direction-workbench.css">
 </head>
 <body>
 <main id="stage" aria-label="monsters 3Dモーションプレビュー">
 <canvas id="unity-canvas" aria-label="生成されたモンスターの3D表示"></canvas>
-<div id="viewInput" aria-label="部位をタップして指示。ドラッグで視点を回す"></div><span id="targetPin" hidden aria-hidden="true"></span>
+<div id="viewInput" aria-label="部位をタップして指示。ドラッグで視点を回す"></div>
 <section class="panel" id="generatePanel" aria-label="個体と表示">
 <header><h1>monsters <small>モーションレビュー</small></h1></header>
 <details id="specSettings"><summary><span id="specimen">モンスター生成エンジン</span></summary><div class="trayItems">
@@ -63,7 +67,6 @@
 <div class="row"><button id="share" disabled>現在の再現URL</button><a id="replay" class="muted" target="_blank" rel="noopener" hidden>別タブで開く</a></div>
 </div></details><div id="status" role="status">Unity 起動中</div>
 </section>
-<div id="meta">Motion review<br>軽量表面 / C#実動作<br><span id="buildVersion"></span></div>
 <span id="tapHint">部位を選んで指示 · ドラッグで視点を回す</span>
 <div class="panel" id="motionPanel" aria-label="再生操作">
 <button id="play" type="button" aria-label="再生" title="再生 / 一時停止（Space）" disabled>▶</button>
@@ -104,11 +107,46 @@
 </section>
 </div>
 </details>
-<div id="message"><div id="loadingText">Unity WebGL を読み込み中</div><progress id="progress" max="1" value="0"></progress></div>
+<div id="previewLoading">
+<div id="loadLabel" role="status">モーションを読み込み中…</div>
+<progress id="loadProgress" max="1" aria-label="読み込みの進み具合"></progress>
+<button id="loadRetry" type="button" hidden>再読み込み</button>
+</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const canvas=$("unity-canvas"), stage=$("stage"), viewInput=$("viewInput");
+const page=document.documentElement;
+const directionEntry=page.hasAttribute("data-direction-loading");
+const loadScreen=(()=>{
+ const panel=$("previewLoading"),label=$("loadLabel"),meter=$("loadProgress"),retry=$("loadRetry");
+ let failed=false;
+ const blocking=()=>page.hasAttribute("data-direction-loading");
+ retry.onclick=()=>location.reload();
+ function show(text,loading,retryable=false){
+   if(label.textContent!==text)label.textContent=text;
+   meter.hidden=!loading;retry.hidden=!retryable;panel.hidden=!text;
+ }
+ return {
+   blocking,
+   begin(text){page.setAttribute("data-direction-loading","");meter.removeAttribute("value");show(text,true);},
+   progress(value){if(!failed)meter.value=value;},
+   engineReady(){meter.removeAttribute("value");},
+   gallery(busy){
+     if(failed||blocking())return;
+     show(busy?"個体を準備中…":"",busy);
+   },
+   ready(){
+     if(failed)return;
+     page.removeAttribute("data-direction-loading");show("",false);
+   },
+   fail(text,detail){
+     if(failed)return;
+     if(detail)console.warn(text,detail);
+     failed=true;show(text,false,true);
+   }
+ };
+})();
 // Compact playback takes priority on handhelds. Both drawers remain
 // independently accessible; shrinking the viewport never traps Share
 // underneath the playback controls.
@@ -215,8 +253,9 @@ function sync(){
  $("cueEvent").textContent=state.cueStrength&&state.gestureTime>.09&&state.gestureTime<1.9?
      (state.cueSide<0?"← 左から":"右から →"):"";
  $("specimen").textContent=state.specimen||"モンスター生成エンジン";
- if(state.busy){status("C#で個体を生成中");$("message").hidden=false;$("loadingText").textContent="DNAから身体を生成中";$("progress").hidden=true;}
- else {$("message").hidden=true;status(state.error||notice||"生成済み / 操作できます",!!state.error||!!notice);}
+ if(state.error&&loadScreen.blocking())loadScreen.fail("個体を表示できませんでした。",state.error);
+ else if(instance)loadScreen.gallery(state.busy);
+ status(state.busy?"個体を準備中":state.error||notice||"生成済み / 操作できます",!!state.error||!!notice);
  if([...$("clip").options].map(o=>o.value).join(",")!==state.clips.join(",")){
    $("clip").replaceChildren(...state.clips.map(c=>new Option(clipNames[c]||c,c)));
  }
@@ -226,7 +265,6 @@ function sync(){
  $("time").max=state.duration;
  if(!draggingTime)$("time").value=state.time;
  $("timeText").textContent=Number($("time").value).toFixed(2)+" 秒";
- $("meta").textContent=state.triangles.toLocaleString()+" tris · "+Math.round(state.fps)+" fps";
  if(!disabled)refreshParts();
  window.motionNotes?.sync();
 }
@@ -239,7 +277,7 @@ window.LFPreviewGallery=raw=>{
  try{
    const data=JSON.parse(raw);
    if(data.version){
-     catalog=data;$("buildVersion").textContent=data.version;["parentA","parentB"].forEach(id=>picker(id,catalog.founders));picker("kind",catalog.kinds);
+     catalog=data;["parentA","parentB"].forEach(id=>picker(id,catalog.founders));picker("kind",catalog.kinds);
      parentInputs(parentSlots[1],catalog.founders[5]?{recipe:catalog.founders[5].id}:null);
    }else if(data.input){
      if(!displayed&&!$("parentA").dataset.chosen)loadInputs(data.input);
@@ -441,15 +479,18 @@ for(const [current,other] of [["details","partsDetails"],["partsDetails","detail
 }
 const config={
  arguments:[],
- dataUrl:"Build/build.data.unityweb",
- frameworkUrl:"Build/build.framework.js.unityweb",
- codeUrl:"Build/build.wasm.unityweb",
+ dataUrl:"Build/gallery-4bf37336a780ec3350e6.native-build.data.unityweb",
+ frameworkUrl:"Build/gallery-4bf37336a780ec3350e6.native-build.framework.js.unityweb",
+ codeUrl:"Build/gallery-4bf37336a780ec3350e6.native-build.wasm.unityweb",
  streamingAssetsUrl:"StreamingAssets",
  companyName:"monsters",
  productName:"monsters",
- productVersion:"gallery-3bb15191d09af4bf7c8a",
+ productVersion:"gallery-4bf37336a780ec3350e6",
  devicePixelRatio:Math.min(window.devicePixelRatio||1,1.5),
- showBanner:(msg,type)=>{status(msg,type==="error");if(type==="error"){$("message").hidden=false;$("loadingText").textContent=msg;$("progress").hidden=true;}}
+ showBanner:(msg,type)=>{
+   if(type==="error")loadScreen.fail("3Dの読み込みに失敗しました。",msg);
+   else status(msg);
+ }
 };
 window.LFRankHost={
  send,submit,setView,
@@ -459,18 +500,29 @@ window.LFRankHost={
  orient:(yaw,pitch)=>{$("yaw").value=yaw;$("pitch").value=pitch;setView();}
 };
 // Replay this exact published engine, not old notes against new pose math.
-const previousEngine="gallery-272595a2c997c91daba0",currentEngine=config.productVersion;
-function hasEngine(version){return version===currentEngine||version===previousEngine;}
-let loaderUrl="Build/build.loader.js";
-if(requested?.version===previousEngine&&currentEngine!==previousEngine){
- const base="engines/"+previousEngine+"/";
- loaderUrl=base+"web.loader.js";config.productVersion=previousEngine;
+const archivedEngines=new Set(["gallery-3bb15191d09af4bf7c8a", "gallery-272595a2c997c91daba0"]);
+const currentEngine=config.productVersion;
+function hasEngine(version){return version===currentEngine||archivedEngines.has(version);}
+let loaderUrl="Build/gallery-4bf37336a780ec3350e6.native-build.loader.js";
+if(archivedEngines.has(requested?.version)&&config.productVersion!==requested.version){
+ const base="engines/"+requested.version+"/";
+ loaderUrl=base+"web.loader.js";config.productVersion=requested.version;
  config.dataUrl=base+"web.data.unityweb";config.frameworkUrl=base+"web.framework.js.unityweb";config.codeUrl=base+"web.wasm.unityweb";
 }
-const loader=document.createElement("script");loader.src=loaderUrl;
-loader.onload=()=>createUnityInstance(canvas,config,p=>$("progress").value=p).then(i=>{instance=i;setView();sync();}).catch(e=>{status(String(e),true);$("loadingText").textContent=String(e);$("progress").hidden=true;});
-loader.onerror=()=>{status("Unityの読み込みに失敗しました",true);$("loadingText").textContent="Unity loader not found";};
-document.body.appendChild(loader);
+function bootUnity(){
+ if(directionEntry&&!window.motionNotes){
+   loadScreen.fail("指導作業台を開けませんでした。");return;
+ }
+ const loader=document.createElement("script");loader.src=loaderUrl;
+ loader.onload=async()=>{
+   try{
+     instance=await createUnityInstance(canvas,config,loadScreen.progress);
+     loadScreen.engineReady();setView();sync();
+   }catch(error){loadScreen.fail("3Dの読み込みに失敗しました。",error);}
+ };
+ loader.onerror=()=>loadScreen.fail("3Dの読み込みに失敗しました。");
+ document.body.appendChild(loader);
+}
 </script>
 <script src="rank-study.js"></script>
 <script src="direction-sync.js"></script>
@@ -482,6 +534,7 @@ document.body.appendChild(loader);
 <script src="direction-time.js"></script>
 <script src="direction-workbench.js"></script>
 <script src="direction.js"></script>
+<script>bootUnity();</script>
 <script src="gallery-entry.js"></script>
 </body>
 </html>

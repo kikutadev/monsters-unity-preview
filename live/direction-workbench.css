@@ -7,7 +7,7 @@
   padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background:#101c24;color:#eff;font-size:13px;--accent:#a9e7d6;
 }
-.directing>:is(.panel,#viewInput,#meta,#tapHint,#targetPin,#message){display:none!important}
+.directing>:is(.panel,#viewInput,#tapHint){display:none}
 #stage.directing #unity-canvas,#dSurface{
   grid-area:3/1;inset:auto;transform:none;min-height:0;min-width:0;height:100%;width:100%;position:relative;
 }
@@ -18,6 +18,11 @@
 #dTop{grid-area:1/1/2/-1;background:#0c151d}
 #dViews{grid-area:2/1;background:#172631}
 #dTop>*,#dViews>*{flex:none;white-space:nowrap}
+#dWorkbenchTitle{font-size:14px;padding:0 8px 0 3px;color:#eef6f3}
+#dChoosePrompt{padding:6px 0 9px}
+#dChoosePrompt p{margin:4px 0 9px}
+#dClearSelection{white-space:nowrap}
+#directionBack{min-height:38px;margin-left:7px;padding:3px 8px;font-size:12px;color:var(--accent)}
 #dTop button,#dViews button{min-height:42px;background:transparent;border-color:transparent}
 #dTop button[aria-pressed=true],#dViews button[aria-pressed=true]{background:#79ddc7;color:#09231f;border-color:#79ddc7}
 #dTop #dName{max-width:22em;overflow:hidden;text-overflow:ellipsis}
@@ -76,7 +81,8 @@
  #dCamera{display:block}
  #dViews{display:none;max-width:100%;justify-self:start}
  #dViews.compactOpen{display:flex;grid-area:3/1;align-self:start;z-index:4;background:#172631f2;min-height:42px}
- #dTop #dName{display:none}
+ #dTop #dName,#dWorkbenchTitle{display:none}
+ #dTop #dMore{order:8}
  #dTop button{font-size:12px;padding-inline:5px}
 }
 @media(max-height:460px){

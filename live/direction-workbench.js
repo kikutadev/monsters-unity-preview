@@ -1,5 +1,5 @@
 // The gallery owns generation. Direction only sends a sampled pose for the current specimen.
-window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSave,...initial}) => {
+window.openDirectionWorkbench = ({target=null,entry=null,readOnly=false,onClose,onBrowse,onSave,onReady,...initial}) => {
   if(stage.classList.contains("directing")||!displayed||state.busy||!state.duration)return null;
   pause();
   const duration=Math.round(state.duration*1e6),us=Math.max(0,Math.min(duration,entry?.us??initial.time??Math.round(state.time*1e6)));
@@ -12,11 +12,13 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     baseUs:initial.baseUs??Math.max(0,Math.round((state.elapsed-state.time)/state.duration)*duration)};
   let currentBase=entry?.baseUs??source.baseUs, requestedEntry=entry, availableEntry=entry;
   const shared=$("allInstructions"),sharedHome=shared.parentNode;
-  let prepared=false;
+  let prepared=false,hasTarget=entry!=null||typeof target==="string";
   const cameraView=entry?.view?{...camera(),...entry.view}:camera();
-  const s={duration,us,start:0,end:duration,speed:+$("speed").value,playing:false,
+  const start=Math.round(state.loopStart*1e6),end=Math.round(state.loopEnd*1e6);
+  const repeat=0<=start&&start<end&&end<=duration?{start,end}:{start:0,end:duration};
+  const s={duration,us,...repeat,repeat,speed:+$("speed").value,playing:false,
     selected:entry?.part??target??"",active:"",loop:true,cycle:["Walk","Swim"].includes(state.clip),
-    mode:"view",axis:"all",rotate:false,trail:true,ghosts:false,body:false,inkSpeed:false,
+    mode:"view",axis:"all",rotate:false,trail:hasTarget,ghosts:false,body:false,inkSpeed:false,
     guides:true,compare:"original",view:cameraView,frame:{points:[]},doc:{start:0,end:duration,cycle:false,items:[]}};
   const hints={view:"部位を選択 · 空白をドラッグで回転",pose:"選んだ部位の点をドラッグ",path:"実測の線をつまむか、なぞって描き直す",time:"下の部位行の印を左右に移動"};
   const types={key:"姿勢",path:"軌道",pin:"接地",hold:"保持",note:"メモ"};
@@ -29,16 +31,17 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
   const line=map=>'<div class="dLine">'+buttons(map)+'</div>';
   const options=list=>list.map(t=>'<option>'+t+'</option>').join("");
   stage.classList.add("directing");
-  panel("dTop",buttons({Exit:"‹ 選択解除",Toggle:"部位と指示",Camera:"視点",More:"その他",Name:"",Original:"元の動き",Proposal:"指示案",Ghost:"重ねる",Watch:"等速で見る",Undo:"取り消す",Redo:"やり直す"})+
-    '<span id="dStatus" role="status"></span><input id="dFile" type="file" accept=".json,application/json" hidden>');
+  panel("dTop",'<strong id="dWorkbenchTitle">モーション指導</strong>'+buttons({Exit:"個体・動作",Toggle:"対象と指示",Camera:"視点",More:"その他",Name:"",Original:"元の動き",Proposal:"指示案",Ghost:"重ねる",Watch:"等速で見る",Undo:"取り消す",Redo:"やり直す"})+
+    '<span id="dStatus" role="status"></span>');
   panel("dViews",buttons({Side:"横",Front:"正面",Above:"上",Free:"自由",Reset:"全身",Follow:"追従",Guides:"補助表示"})+'<span id="dHint"></span>');
   const surface=panel("dSurface"),detail=panel("dDetail",
     '<header class="objectHeader">'+buttons({Close:"パネルを閉じる"})+
-    '<label>対象<select id="dPart" aria-label="指示する部位"></select></label><span id="dTargetTime"></span></header><p id="dInfo"></p>'+
+    '<label>対象<select id="dPart" aria-label="指示する部位"></select></label><span id="dTargetTime"></span>'+buttons({ClearSelection:"選択解除"})+'</header><p id="dInfo"></p>'+
+    '<div id="dChoosePrompt"><p>気になる部位を3D画面で選ぶと、その部位への指示が出ます。</p>'+buttons({FullTarget:"全身を選ぶ"})+'</div>'+
     '<section id="dNoteTools"><label for="dText" class="sr">この対象への指示</label><textarea id="dText" placeholder="この部位をどう動かしたい？" rows="2"></textarea>'+
     line({Instant:"この瞬間",Range:"再生区間",NewNote:"＋ 別のメモ"})+
     '<details id="dIntent"><summary>補足を付ける</summary><div class="dLine"><select aria-label="分類" id="dKind"><option value="">指定しない</option>'+options(["直す","残す","判断保留"])+'</select><select aria-label="対象範囲" id="dScope">'+options(["この個体","同じ体型にも","この動作全般にも"])+'</select></div></details>'+
-    line({Capture:"今の視点を記録",Recall:"記録視点へ"})+'<p id="dSavedView"></p><div id="dScreenMark"></div></section>'+
+    line({Recall:"記録視点へ"})+'<p id="dSavedView"></p><div id="dScreenMark"></div></section>'+
     '<section id="dObjectActions"><h3>この対象に指示する</h3>'+line({PoseAction:"姿勢を実演",PathAction:"軌道を描き直す"})+
     line({TimeAction:"タイミングを指定",FinishTool:"操作を終える"})+
     '<div id="dPoseTools">'+line({Move:"移動",Rotate:"回転"})+
@@ -64,9 +67,9 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
   const joint=(id=s.selected)=>s.frame.points.find(p=>p.id===id);
   const current=()=>s.doc.items.find(e=>e.id===s.active)||(availableEntry?.id===s.active?availableEntry:null);
   const owned=()=>s.doc.items.find(e=>e.id===s.active);
-  const editable=()=>!readOnly&&!!store&&!requestedEntry;
+  const editable=()=>hasTarget&&!readOnly&&!!store&&!requestedEntry;
   const seconds=t=>+(t/1e6).toFixed(6);
-  const api={s,update,seek,select,commit,message,restore,key,path,samples:()=>frames,hasTarget:()=>true,canEdit:editable,
+  const api={s,update,seek,select,commit,message,restore,key,path,samples:()=>frames,hasTarget:()=>hasTarget,canEdit:editable,
     status:text=>$("dStatus").textContent=text,
     pick:(seq,u,v)=>send("PickDirection",JSON.stringify({seq,u,v})),
     previewPath(samples){previewSamples=samples;sampleKey="";sample();},
@@ -134,9 +137,16 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     const t=Math.max(0,Math.min(duration,Math.round(us)));
     s.playing=false;update({us:t});
   }
+  function clearTarget(){
+    flushComposition();overlay.cancel();hasTarget=false;s.selected="";s.active="";
+    s.mode="view";s.rotate=false;s.trail=false;preview=null;armPending=false;
+    requestedEntry=null;availableEntry=null;showNote(null);render();request();
+  }
   function select(part,id=""){
-    const changed=part!==s.selected;
-    if(changed){overlay.cancel();s.mode="view";preview=null;armPending=false;}
+    if(part==="__unselected"){clearTarget();return;}
+    const changed=!hasTarget||part!==s.selected;
+    if(changed){flushComposition();overlay.cancel();s.mode="view";s.trail=true;preview=null;armPending=false;}
+    hasTarget=true;
     s.selected=part||"";s.active=id||"";s.playing=false;
     if(!joint()?.rotatable)s.rotate=false;
     const e=current();
@@ -144,16 +154,17 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     requestedEntry=null;availableEntry=null;showNote(null);render();
   }
   function showEntry(raw,scroll=true){
-    overlay.cancel();s.mode="view";s.playing=false;
+    overlay.cancel();s.mode="view";s.playing=false;hasTarget=true;s.trail=true;
     const stored=s.doc.items.find(e=>e.id===raw.id),e=stored||raw;
     requestedEntry=stored||raw.type==="warp"?null:raw;
     availableEntry=stored?null:e;s.active=e.id;s.selected=e.part||"";
     if(e.part&&!Array.from($("dPart").options).some(o=>o.value===e.part))$("dPart").add(new Option(e.label||e.part,e.part));
     showNote(e);currentBase=e.baseUs??source.baseUs;
     if(e.view)s.view={...s.view,...clone(e.view)};
+    // A point can lie anywhere on the timeline without changing the loop.
+    // A recorded range, unlike a single mark, is also a playback instruction.
     if(e.end>e.us){s.start=Math.max(0,e.us);s.end=Math.min(duration,e.end);}
-    else if(e.us<s.start||e.us>s.end){s.start=0;s.end=duration;}
-    if(e.type!=="note"&&s.doc.items.includes(e))s.compare="proposal";
+    if(e.type!=="note"&&(s.doc.items.includes(e)||(e.type==="warp"&&s.doc.warp?.length)))s.compare="proposal";
     if(scroll){openDetails();detail.scrollTop=0;}
     update({us:Math.max(0,Math.min(e.us,duration))});sampleKey="";
   }
@@ -164,7 +175,10 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     if(!editable())return;
     const doc=clone(s.doc);
     if(e.type!=="note"){
-      if(!doc.items.some(a=>a.type!=="note")&&!doc.cycle){doc.start=s.start;doc.end=s.end}
+      // The automatic repeat window is for observation, not an edit constraint.
+      // A range chosen by the author still defines the initial edit window.
+      const authorRange=s.start!==s.repeat.start||s.end!==s.repeat.end;
+      if(authorRange&&!doc.items.some(a=>a.type!=="note")&&!doc.cycle){doc.start=s.start;doc.end=s.end}
       if(e.us<doc.start||e.end>doc.end)return message("指定が編集範囲の外です。下の編集範囲を広げてください。");
       if(!doc.cycle&&e.type==="key"&&(e.us===doc.start||e.us===doc.end)){
         if(e.us===0||e.us===duration)return message("端では元の姿に戻ります。少し内側に印を置いてください。");
@@ -258,9 +272,10 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
       window.onLFDirection=frame=>{
         if(closed||frame.seq!==token)return;
         accepted=token;frame.us=time;s.frame=frame;
-        if(!store){
+        const first=!store;
+        if(first){
           store=window.directionStore(api,source);
-          $("dPart").replaceChildren(new Option("全身",""),...frame.points.map(p=>new Option(p.label+(p.editable?"":" ・観察"),p.id)));
+          $("dPart").replaceChildren(new Option("部位を選ぶ","__unselected"),new Option("全身",""),...frame.points.map(p=>new Option(p.label+(p.editable?"":" ・観察"),p.id)));
           store.load();
           if(entry&&!prepared)showEntry(entry);
           if(initial.candidates?.length)overlay.setCandidates?.(initial.candidates);
@@ -281,6 +296,7 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
           }
         }
         render();sample();
+        if(first)onReady?.();
       };
       send("DirectPose",JSON.stringify({seq:token,us:orig?time:curves.sourceTime(s.doc,time),
         baseUs:currentBase,panX,panY,ghost:s.compare==="ghost"||!!preview,edits}));
@@ -316,13 +332,15 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
       Rotate:s.rotate,Move:!s.rotate,Range:rangeNote,Instant:!rangeNote};
     for(const [id,on] of Object.entries(flags))$("d"+id).setAttribute("aria-pressed",String(on));
     $("dHint").textContent=hints[s.mode];
-    $("dText").disabled=!store;$("dText").readOnly=!editable();
+    $("dText").disabled=!store||!!requestedEntry;$("dText").readOnly=!editable();
     $("dTargetTime").textContent=(s.us/1e6).toFixed(2)+" 秒";
-    $("dPart").value=s.selected;$("dAxis").value=s.axis;
+    $("dPart").value=hasTarget?s.selected:"__unselected";$("dAxis").value=s.axis;
+    $("dChoosePrompt").hidden=hasTarget;$("dClearSelection").hidden=!hasTarget;
+    $("dNoteTools").hidden=!hasTarget;$("dThisDraft").hidden=!s.doc.items.length;
     $("dInfo").textContent=s.frame.reason||(p?
       (p.editable?(p.rotatable?"移動・回転":"移動"):"観察・メモ")+
       (p.pinnable?" ／ "+({"-1":"接触不明","0":"空中","1":"接地中"}[p.contact]):"")+
-      (p.limited?" ／ 希望位置に届きません":""):hints[s.mode]);
+      (p.limited?" ／ 希望位置に届きません":""):hasTarget?"全身の指示":"");
     $("dPoseAction").hidden=!moving;$("dPathAction").hidden=!moving;
     $("dTimeAction").hidden=!editable()||!!s.frame.reason;
     $("dObjectActions").hidden=!editable()||(!moving&&!!s.frame.reason);
@@ -331,8 +349,7 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     $("dLock").hidden=!moving;$("dPin").hidden=!p?.pinnable;
     $("dPathTools").hidden=s.mode!=="path";
     $("dNewNote").hidden=!editable()||!noteAnchor;
-    $("dCapture").hidden=!editable();$("dRecall").hidden=!e?.view;
-    $("dCapture").textContent=e?.view?"今の視点で記録し直す":"今の視点を記録";
+    $("dRecall").hidden=!e?.view;
     $("dSavedView").textContent=e?.view?"記録視点： "+e.view.yaw+"° ／ 俯角 "+e.view.pitch+"° ／ "+e.view.zoom+"×":"";
     $("dIntent").hidden=!editable();
     $("dInstant").disabled=$("dRange").disabled=!editable();
@@ -367,6 +384,8 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     if(mode!=="view"&&!editable())return;
     armPending=false;overlay.cancel();update({mode,guides:true,playing:false});
   }
+  act("FullTarget",()=>select(""));
+  act("ClearSelection",clearTarget);
   act("PoseAction",()=>tool("pose"));
   act("PathAction",()=>{
     tool("path");
@@ -393,8 +412,7 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     "重ねる":()=>$("dGhost").click(),"等速で見る":()=>$("dWatch").click(),
     "取り消す":()=>$("dUndo").click(),"やり直す":()=>$("dRedo").click(),
     "指示一覧":()=>{openDetails();detail.scrollTop+=shared.getBoundingClientRect().top-detail.getBoundingClientRect().top;},
-    "元の動きのURL":copyOriginalUrl,
-    "JSONをバックアップ":()=>store?.exportFile(),"バックアップを読み込む":()=>$("dFile").click(),"閉じる":null
+    "元の動きのURL":copyOriginalUrl,"閉じる":null
   }));
   act("Camera",()=>$("dViews").classList.toggle("compactOpen"));
   act("Toggle",()=>detail.classList.toggle("open"));act("Close",()=>detail.classList.remove("open"));
@@ -420,17 +438,23 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
   });
   // Each input reaches storage before focus changes, including IME preedit. Never rewrite
   // the active textarea while typing: that would move the caret or cancel composition.
-  function writeNote(capture=false){
+  function writeNote(){
     if(!editable())return;
     const text=$("dText").value,kind=$("dKind").value,scope=$("dScope").value;
     const old=s.doc.items.find(e=>e.id===noteAnchor?.id);
-    if(!text.trim()&&!capture&&(!old||composing))return;
+    if(!text.trim()&&(!old||composing))return;
     const anchor=noteAnchor||item("note",rangeNote?s.start:s.us,rangeNote?s.end:s.us);
     const sameRange=rangeNote===(anchor.us!==anchor.end);
     const us=sameRange?anchor.us:rangeNote?s.start:s.us,end=sameRange?anchor.end:rangeNote?s.end:s.us;
-    if(!capture&&old&&old.text===text&&old.kind===kind&&old.scope===scope&&old.us===us&&old.end===end)return;
+    if(old&&old.text===text&&old.kind===kind&&old.scope===scope&&old.us===us&&old.end===end)return;
     if(!typing){undo.push(s.doc);if(undo.length>100)undo.shift();redo=[];typing=true}
-    const note={...anchor,text,kind,scope,us,end,...(capture?{view:clone(s.view),viewExplicit:true}:{})};
+
+    // New instructions carry the view at authoring time. A substantive text
+    // or range edit uses the view at that edit; optional labels never recapture.
+    // The fixed view of a legacy screen-space drawing stays with that drawing.
+    const changed=old?.text!==text||old?.us!==us||old?.end!==end;
+    const view=changed&&!anchor.mark?clone(s.view):anchor.view;
+    const note={...anchor,text,kind,scope,us,end,view};
     const keep=!!(text.trim()||note.viewExplicit||note.mark);
     const items=keep?(old?s.doc.items.map(e=>e===old?note:e):[...s.doc.items,note]):s.doc.items.filter(e=>e!==old);
     noteAnchor=keep?note:null;s.active=keep?note.id:"";availableEntry=null;
@@ -451,7 +475,6 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     rangeNote=range;typing=false;writeNote();typing=false;render();
   }
   act("Range",()=>noteRange(true));act("Instant",()=>noteRange(false));
-  act("Capture",()=>{typing=false;writeNote(true);typing=false;});
   act("Recall",()=>{const e=current();if(e?.view)update({view:{...s.view,...e.view},us:e.us,playing:false});});
   act("NewNote",()=>{s.active="";showNote(null);render();field.focus()});
   act("Mute",()=>{const d=clone(s.doc),e=d.items.find(a=>a.id===s.active);e.enabled=!e.enabled;commit(d)});
@@ -459,7 +482,6 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
   act("ClearPart",()=>{if(confirm((joint()?.label||"全身")+"の指導を削除しますか？"))commit({...s.doc,items:s.doc.items.filter(a=>a.part!==s.selected)})});
   act("Clear",()=>{if(confirm(name+" の指導 "+s.doc.items.length+" 件をすべて削除しますか？"))commit({start:0,end:duration,cycle:false,items:[]})});
   act("Previous",()=>store?.previous());
-  $("dFile").onchange=()=>{const file=$("dFile").files[0];if(file)store?.importFile(file);$("dFile").value=""};
   async function copyOriginalUrl(){
     const {yaw,pitch,zoom,follow}=s.view;
     const url=new URL(location.href);
@@ -481,7 +503,7 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
     send("DirectPose","");selection="";refreshParts();setView();
     onClose?.();return true;
   }
-  act("Exit",exit);
+  act("Exit",()=>{if(exit())onBrowse?.();});
   for(const axis of ["X","Y"]){
     const grip=panel("dGrip"+axis);
     grip.onpointerdown=e=>grip.setPointerCapture(e.pointerId);
@@ -499,7 +521,7 @@ window.openDirectionWorkbench = ({target,entry=null,readOnly=false,onClose,onSav
   const screenMarks=window.directionMarks?.attach({panel:$("dScreenMark"),stage:surface,canvas:surface,onChange(){}});
   $("dScreenMark").classList.add("stored-screen-mark");
   render();request();raf=requestAnimationFrame(tick);
-  return {exit,showEntry,refreshView:request,escape(){
+  return {exit,showEntry,refreshView:request,notify:message,selectTarget:select,escape(){
     if(s.mode!=="view"||overlay.pending){tool("view");return true;}
     return false;
   },readOnly(value){readOnly=value;render();}};

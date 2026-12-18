@@ -34,12 +34,17 @@ window.directionTime = (() => {
     if (whole && s.frame?.reason) throw Error(s.frame.reason);
     const doc = structuredClone(s.doc);
     const move = whole ? bend(doc,s,anchor.us,anchor.us+delta) : t => t+delta;
+    const view=structuredClone(s.view);
+    // Keep the warp and its review anchor in the same shared record field.
+    // Older records have plain knots; their original replay remains readable.
+    if(whole)doc.warp[0].anchor={us:anchor.us+delta,baseUs:anchor.baseUs,view};
     const keys = new Map();
     for (const item of doc.items) {
       const before = item.us, interval = item.us !== item.end;
       if (whole || group.has(item.id)) {
         item.us = move(item.us);
         item.end = move(item.end);
+        if(!whole&&item.id===anchor.id&&!item.mark)item.view=view;
         for (const p of item.samples || []) p.us = move(p.us);
         const {start,end} = item.type === "note" ? {start:0,end:s.duration} : doc;
         if (item.type==="key" && !doc.cycle && (item.us===start || item.end===end))
@@ -178,6 +183,10 @@ window.directionTime = (() => {
     const canEdit = () => api.canEdit?.() ?? true;
     const bounds = () => editing ? api.s.doc : api.s;
     const limits = () => zoom ? [api.s.start,api.s.end] : [0,api.s.duration];
+    const resetToOneCycle = () => {
+      const {start,end,repeat,duration}=api.s;
+      return !editing&&!!repeat&&(repeat.start>0||repeat.end<duration)&&(start!==repeat.start||end!==repeat.end);
+    };
     const percent = t => {
       const [a,b] = limits();
       return 100 * (t-a)/(b-a || 1);
@@ -224,7 +233,11 @@ window.directionTime = (() => {
       loop:()=>api.update({loop:!api.s.loop}),
       start:()=>setEdge("start",api.s.us),
       end:()=>setEdge("end",api.s.us),
-      full:()=>{zoom=false; changeBounds(0,api.s.duration);},
+      full:()=>{
+        zoom=false;
+        if(resetToOneCycle())changeBounds(api.s.repeat.start,api.s.repeat.end);
+        else changeBounds(0,api.s.duration);
+      },
       cycle:()=>{
         if (!hasTarget() || !canEdit() || api.s.frame?.reason) return;
         const {doc,duration}=api.s;
@@ -247,10 +260,8 @@ window.directionTime = (() => {
     for (const key of ["us","from","to"]) {
       const input = el(key);
       input.onkeydown=e=>{if(e.key==="Enter") input.blur();};
-      input.onfocus=()=>{
-        if(api.s.playing) api.update({playing:false});
-        input.value=sec(key==="us"?api.s.us:bounds()[key==="from"?"start":"end"]);
-      };
+      // Reformatting on focus clears the browser's selection during replace/paste.
+      input.onfocus=()=>{if(api.s.playing) api.update({playing:false});};
       input.onchange=()=>{
         const us = Math.round(input.valueAsNumber*1e6);
         if (Number.isFinite(us)) {
@@ -381,6 +392,7 @@ window.directionTime = (() => {
       el("play").textContent = s.playing?"停止":"再生";
       el("speed").value = s.speed;
       el("loop").setAttribute("aria-pressed",!!s.loop);
+      el("full").textContent = resetToOneCycle()?"1周期":"全区間";
       el("bounds").textContent = editing?"編集範囲":"再生範囲";
       el("bounds").setAttribute("aria-current",editing);
       const active=itemById(s.active);

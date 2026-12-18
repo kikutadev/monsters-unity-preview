@@ -1,5 +1,4 @@
-// The gallery owns the subject pick, source navigation and secure sharing.
-// Once a subject has been picked, the same canvas becomes the full workbench.
+// Bind the shared gallery canvas and saved instructions to the workbench.
 (() => {
   const list=window.motionDirectionList, us=t=>Math.round(Number(t)*1e6), sec=t=>t/1e6;
   const camera=()=>({yaw:+$("yaw").value,pitch:+$("pitch").value,zoom:+$("zoom").value,
@@ -7,7 +6,8 @@
   const identity=source=>JSON.stringify({...source,baseUs:0},(_,value)=>
     value&&typeof value==="object"&&!Array.isArray(value)
       ?Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])):value);
-  let workbench=null,picking=null,token=0,readOnly=false,loadingSource=false;
+  let workbench=null,picking=null,token=0,readOnly=false,loadingSource=false,resuming=false,entryOpened=false,entryFrame=0;
+  const canOpen=()=>!!instance&&!!catalog&&!!displayed&&!state?.busy&&!state?.error&&!!state?.duration;
   function sourceFor(){
     const {input,dna,parentADna,parentBDna}=displayed;
     return {input,dna,parentADna,parentBDna,clip:state.clip,build:catalog.version,direction:$("direction").value,
@@ -15,7 +15,8 @@
       baseUs:Math.max(0,Math.round((state.elapsed-state.time)/state.duration)*us(state.duration))};
   }
   function notice(text){
-    if(text&&!workbench)$("reviewPanel").open=true;
+    if(workbench&&text){workbench.notify(text);return;}
+    if(text)$("reviewPanel").open=true;
     $("reviewNotice").textContent=text;$("reviewNotice").hidden=!text;
   }
   function finishPick(release){
@@ -29,20 +30,23 @@
     return workbench?workbench.exit():true;
   }
   function open(options={}){
-    if(!instance||!catalog||!displayed||state?.busy||state?.error||!state.duration)return;
+    if(!canOpen())return;
     if(!window.openDirectionWorkbench||!window.directionCurves||!window.directionStage||!window.directionTime){
-      finishPick(true);notice("指導画面を読み込めませんでした。ページを再読み込みしてください。");return;
+      finishPick(true);loadScreen.fail("指導作業台を開けませんでした。");return;
     }
     if(workbench&&!workbench.exit())return;
     finishPick(false);notice("");
     workbench=window.openDirectionWorkbench({...options,readOnly,
       onClose:()=>{workbench=null;},
-      onSave:()=>list?.refresh({localOnly:true}),onPick:options.onPick
+      onReady:()=>loadScreen.ready(),
+      onBrowse:()=>{$("specSettings").open=true;$("playbackSettings").open=true;},
+      onSave:()=>list?.refresh({localOnly:true}),
     });
+    if(workbench)entryOpened=true;
     return workbench;
   }
   function pick(x,y){
-    if(workbench||!instance||!catalog||!displayed||state.busy||state.error||!state.duration)return;
+    if(workbench||!canOpen())return;
     finishPick(true);
     const bounds=canvas.getBoundingClientRect();
     const u=(x-bounds.left)/bounds.width,v=(y-bounds.top)/bounds.height;
@@ -67,6 +71,22 @@
     send("DirectPose",JSON.stringify({seq,us:time,baseUs,panX:0,panY:0,ghost:false,edits:[]}));
   }
   $("atTime").onclick=()=>open({target:""});
+  if(directionEntry){
+    const back=document.createElement("button");
+    back.id="directionBack";back.type="button";back.textContent="指導作業台へ";
+    back.onclick=()=>{open();};
+    $("generatePanel").querySelector("header").append(back);
+  }
+  function queueEntry(){
+    const pending=()=>!entryOpened&&!picking&&!loadingSource&&!resuming&&!restore&&canOpen();
+    if(!directionEntry||entryFrame||!pending())return;
+    entryFrame=requestAnimationFrame(()=>{
+      entryFrame=0;
+      if(!pending())return;
+      open();
+      if($("status").classList.contains("error"))notice($("status").textContent);
+    });
+  }
   function openFromList(source,entry){
     if(loadingSource)return;
     if(!catalog||!state||!displayed||state.busy){notice("個体の読み込みが終わってから指示を選んでください。");return;}
@@ -76,7 +96,13 @@
     const nextSource={...source,
       version:source.build,view:[savedView.yaw,savedView.pitch,savedView.zoom],follow:savedView.follow,
       time:sec((entry.baseUs??source.baseUs??0)+entry.us),
-      done(ok){loadingSource=false;if(ok)beginItem();else notice("この指示の個体・動作はこのプレビューでは再現できません。");}
+      done(ok){
+        loadingSource=false;
+        if(ok){beginItem();return;}
+        if(directionEntry&&canOpen())open();
+        else if(loadScreen.blocking())loadScreen.fail("この指示の個体・動作は再現できませんでした。");
+        notice("この指示の個体・動作はこのプレビューでは再現できません。");
+      }
     };
     if(!hasEngine(source.build)){
       notice("別の版で作成された指示です。本文と対象は一覧から確認できます。");return;
@@ -92,8 +118,10 @@
     if(source.dna===displayed.dna&&identity({input:source.input})===identity({input:displayed.input})){
       if(close())nextSource.done(applyRestore(nextSource));return;
     }
-    notice("指示の個体と動作を読み込み中…");loadingSource=true;restore=nextSource;
+    loadingSource=true;restore=nextSource;
     if(!submit(source.input)){restore=null;loadingSource=false;return;}
+    if(directionEntry)loadScreen.begin("記録の個体を読み込み中…");
+    else notice("指示の個体と動作を読み込み中…");
     loadInputs(source.input);
   }
   list?.setOpenHandler(openFromList);
@@ -117,9 +145,13 @@
   window.addEventListener("hashchange",()=>{if(new URLSearchParams(location.hash.slice(1)).has("access"))void connectAndRefresh()});
   const connected=connectAndRefresh();
   async function resumeItem(id){
-    await connected;
+    resuming=true;
+    try{await connected;}catch(error){console.warn("指示一覧を開けませんでした。",error);}
+    finally{resuming=false;}
+    if(!canOpen())return;
     const entry=list?.findItem(sourceFor(),id);
-    if(entry)open({entry});else notice("この指示は現在の一覧にありません。");
+    if(entry)open({entry});
+    else{if(directionEntry&&!workbench)open();notice("この指示は現在の一覧にありません。");}
   }
   let lastSource="";
   function syncList(){
@@ -128,7 +160,7 @@
     if(key!==lastSource){lastSource=key;list?.setCurrent(source);}
   }
   document.addEventListener("keydown",e=>{
-    if(e.isComposing||e.defaultPrevented||document.querySelector("dialog[open]"))return;
+    if(loadScreen.blocking()||e.isComposing||e.defaultPrevented||document.querySelector("dialog[open]"))return;
     if(workbench){
       if(e.key==="Escape"&&workbench.escape?.()){e.preventDefault();return;}
       return; // the workbench owns its timeline keys
@@ -152,5 +184,5 @@
   }
   viewport?.addEventListener("resize",fitKeyboard);
   document.addEventListener("focusout",fitKeyboard);
-  window.motionNotes={pick,close,suspend:()=>finishPick(true),viewChanged:()=>workbench?.refreshView(),sync:syncList,resumeItem};
+  window.motionNotes={pick,close,suspend:()=>finishPick(true),viewChanged:()=>workbench?.refreshView(),sync(){syncList();queueEntry();},resumeItem};
 })();

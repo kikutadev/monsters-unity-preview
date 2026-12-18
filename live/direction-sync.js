@@ -59,10 +59,11 @@
     timer=setTimeout(()=>flush().catch(()=>{}),ms);
   }
   function pendingStatus(error) {
-    if(shortage) return "共有に失敗し、端末の空き容量もありません。タブを閉じずに接続を確認してください。";
-    if(error?.status===401||error?.status===403) return "この端末に保存済み。共有にはアクセスが必要です。";
-    if(error?.status===413||error?.status===422) return "この端末に保存済み。この指示は共有できませんでした。";
-    return "この端末に保存済み。接続が戻ると共有します。";
+    if(shortage) return "共有できるまで、画面を開いたまま接続を確認してください。";
+    if(error?.status===401||error?.status===403) return "未共有の指示があります。アクセスリンクで接続してください。";
+    if(error?.status===413) return "指示が大きすぎて共有できませんでした。";
+    if(error?.status===422) return "この指示は共有できませんでした。";
+    return "未共有の指示は、接続が戻ると自動で共有します。";
   }
   async function session(){
     if(role)return role;
