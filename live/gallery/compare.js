@@ -1,6 +1,6 @@
-import {$,el,assets,input,pretty,download,diffs} from './shared.js?front=7ab313865a55';
-import {ScenePanel} from './batch-panel.js?front=7ab313865a55';
-import {showTraits} from './batch-traits.js?front=7ab313865a55';
+import {$,el,assets,input,pretty,download,diffs} from './shared.js?front=0db7aad4467c';
+import {ScenePanel} from './batch-panel.js?front=0db7aad4467c';
+import {showTraits} from './batch-traits.js?front=0db7aad4467c';
 
 const {current,baseline:base,archives=[]}=await assets();
 const builds=new Map([current,base,...archives].filter(Boolean).map(x=>[x.version,x]));
@@ -10,7 +10,7 @@ const seed=x=>Number.isInteger(x)&&x>=0&&x<=0xffffffff;
 const parentOK=x=>!!x&&(x.recipe&&seed(x.seed)||typeof x.snapshot==='string'&&x.snapshot.startsWith('g1.')&&x.snapshot.length<=4096);
 const scene=new ScenePanel($('canvases'),show,pick);
 let active=null,lastParents=null,parents={},part='',playing=false,start,af,wait=0,when=0,max=4.5,clip='Idle',
-    v=[-22,12,1],chain=Promise.resolve(),runID=0,ready=false,poseHandle;
+    v=[-22,12,1],focused=false,returnToBrood=null,chain=Promise.resolve(),runID=0,ready=false,poseHandle;
 function validate(s){
  const x=s?.input;
  if(!x||!parentOK(x.a)||x.cross&&(!parentOK(x.b)||!seed(x.crossSeed)||!Number.isInteger(x.candidate)||x.candidate<0||x.candidate>=36)
@@ -59,7 +59,7 @@ function starts(){
  return {version:current.version,input:input(p('a'),p('b'),{crossSeed:+$('draw').value,candidate:+$('pick').value-1,size:+$('size').value,
    maturity:+$('age').value,trialMorphology:$('morph').checked,prototypeTailTips:$('tail').checked}),mode:mode(),view:[...v],time:when,clip};
 }
-function record(){return {...active,mode:mode(),view:[...v],time:when,clip,proposal:$('proposal').value,ink:$('ink').value,sharedScale:$('sharedScale').checked}}
+function record(){return {...active,mode:focused?'family':mode(),view:[...v],time:when,clip,proposal:$('proposal').value,ink:$('ink').value,sharedScale:$('sharedScale').checked}}
 const sample=(item,version)=>({version,input:item.input,specimen:item.specimen,dna:item.dna,parentADna:item.parentADna,parentBDna:item.parentBDna});
 function links(){
  if(!ready||!active||!scene.item)return;
@@ -72,7 +72,7 @@ function pick(j){
  if(!scene.items[j])return;
  stop();scene.choose(j);$('selected').value=j;
  const d=scene.item;$('picked').textContent=scene.label(j)+' · '+d.dna.slice(0,8);
- if(mode()==='brood'){
+ if(mode()==='brood'&&!focused){
    if(d.input.cross){active=sample(d,scene.build.version);lastParents=active;$('pick').value=d.input.candidate+1;}
    if(d.clips?.length)optionsClips(d.clips);
  }
@@ -81,7 +81,10 @@ function pick(j){
 async function arrange(s){
  validate(s);stop();toggleControls(false);$('load').textContent='';$('anatomy').hidden=true;
  $('share').hidden=$('inspect').hidden=true;part='';
- const kind=mode();$('prototype').hidden=kind!=='prototype';$('versionChoice').hidden=kind!=='version';
+ const selectedMode=mode();if(selectedMode!=='brood')focused=false;
+ const kind=focused?'single':selectedMode;
+ $('isolateView').hidden=selectedMode!=='brood';$('isolateView').textContent=focused?'36候補の一覧に戻る':'この個体だけ動かす';
+ $('prototype').hidden=kind!=='prototype';$('versionChoice').hidden=kind!=='version';
  $('versionView').options[1].disabled=!base;if(!base)$('versionView').value='current';
  if(matchMedia('(max-width:680px)').matches)$('inputs').open=false;
  const target=kind==='version'?(base&&$('versionView').value==='baseline'?base:current):kind==='prototype'?current:builds.get(s.version);
@@ -95,7 +98,7 @@ async function arrange(s){
  $('versions').textContent=kind==='version'?'比較中 '+target.version+' / 基準 '+(base?.version||'未記録'):target.version;
  $('sceneHint').textContent=kind==='brood'?'両親と候補36体は同じシーン。動作と時刻は選んだ個体に適用。':
   '同じ視点・時刻で比較。個体を選ぶと、外見の形質と器官が分かります。';
- show(kind==='version'&&!base?'基準版未記録。現行だけを表示します。':kind==='brood'?'両親と候補36体を表示中。':
+ show(focused?'選んだ1体を同じシーンに拡大表示中。':kind==='version'&&!base?'基準版未記録。現行だけを表示します。':kind==='brood'?'両親と候補36体を表示中。':
   !scene.usingBatch&&kind!=='version'?'記録版は単体再現。一括描画には対応していません。':
   kind==='version'&&s.dna&&s.dna!==active.dna?'同じ入力ですが、版間のDNAは異なります。':'表示中。');
 }
@@ -116,8 +119,14 @@ $('save').onclick=()=>{if(active)download('monsters-gallery-input.json',record()
 $('file').onchange=async ev=>{try{const f=ev.target.files[0];if(!f)return;
  if(f.size>150000)throw Error('再現入力が大きすぎます');const s=validate(JSON.parse(await f.text()));setForm(s);await run(s);
  }catch(e){show(e.message,true)}finally{ev.target.value=''}};
-$('apply').onclick=()=>{try{run(starts())}catch(e){show(e.message,true)}};
-$('layout').onchange=()=>{if(active){const s=record();run(['family','brood'].includes(mode())&&lastParents?{...s,...lastParents,mode:mode()}:s)}};
+$('apply').onclick=()=>{try{focused=false;returnToBrood=null;run(starts())}catch(e){show(e.message,true)}};
+$('layout').onchange=()=>{if(active){focused=false;returnToBrood=null;const s=record();run(['family','brood'].includes(mode())&&lastParents?{...s,...lastParents,mode:mode()}:s)}};
+$('isolateView').onclick=()=>{
+ if(!ready||!active||mode()!=='brood')return;
+ if(focused){const previous=returnToBrood;focused=false;returnToBrood=null;if(previous)run(previous);return}
+ const saved=record();returnToBrood=saved;focused=true;
+ run({...saved,...sample(scene.item,scene.build.version)});
+};
 $('proposal').onchange=$('versionView').onchange=()=>{if(active)run(record())};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();links()}});
 $('checkHistory').onclick=async()=>{

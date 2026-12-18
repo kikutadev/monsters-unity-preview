@@ -1,4 +1,4 @@
-import {$,assets,download,el,frame,readLocal,saveLocal} from './shared.js?front=7ab313865a55';
+import {$,assets,download,el,frame,readLocal,saveLocal} from './shared.js?front=0db7aad4467c';
 
 const labels={survey:'未選別の抽選',held:'未見の別抽選',fixed:'固定の回帰確認',proposals:'試案の比較',heldPairs:'未見入力の前後比較'};
 const basePanels=['survey','held','fixed','proposals'];

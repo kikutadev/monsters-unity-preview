@@ -1,4 +1,4 @@
-import {$,el} from './shared.js?front=7ab313865a55';
+import {$,el} from './shared.js?front=0db7aad4467c';
 
 const dimensions=new Set(['length','width','height','bulk','neck','tail','tailBend','headSize','jaw','wings','legs','lift','span','fin','grasp']);
 const types=new Set(['body','head','membrane']);
