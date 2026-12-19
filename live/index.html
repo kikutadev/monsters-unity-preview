@@ -479,13 +479,13 @@ for(const [current,other] of [["details","partsDetails"],["partsDetails","detail
 }
 const config={
  arguments:[],
- dataUrl:"Build/gallery-9424a178e2afab13e399.web.data.unityweb",
- frameworkUrl:"Build/gallery-9424a178e2afab13e399.web.framework.js.unityweb",
- codeUrl:"Build/gallery-9424a178e2afab13e399.web.wasm.unityweb",
+ dataUrl:"Build/gallery-ede4c3eb46d1280d0f1b.stage2-web.data.unityweb",
+ frameworkUrl:"Build/gallery-ede4c3eb46d1280d0f1b.stage2-web.framework.js.unityweb",
+ codeUrl:"Build/gallery-ede4c3eb46d1280d0f1b.stage2-web.wasm.unityweb",
  streamingAssetsUrl:"StreamingAssets",
  companyName:"monsters",
  productName:"monsters",
- productVersion:"gallery-9424a178e2afab13e399",
+ productVersion:"gallery-ede4c3eb46d1280d0f1b",
  devicePixelRatio:Math.min(window.devicePixelRatio||1,1.5),
  showBanner:(msg,type)=>{
    if(type==="error")loadScreen.fail("3Dの読み込みに失敗しました。",msg);
@@ -500,10 +500,10 @@ window.LFRankHost={
  orient:(yaw,pitch)=>{$("yaw").value=yaw;$("pitch").value=pitch;setView();}
 };
 // Replay this exact published engine, not old notes against new pose math.
-const archivedEngines=new Set(["gallery-4bf37336a780ec3350e6", "gallery-3bb15191d09af4bf7c8a", "gallery-272595a2c997c91daba0"]);
+const archivedEngines=new Set(["gallery-9424a178e2afab13e399", "gallery-4bf37336a780ec3350e6", "gallery-3bb15191d09af4bf7c8a", "gallery-272595a2c997c91daba0"]);
 const currentEngine=config.productVersion;
 function hasEngine(version){return version===currentEngine||archivedEngines.has(version);}
-let loaderUrl="Build/gallery-9424a178e2afab13e399.web.loader.js";
+let loaderUrl="Build/gallery-ede4c3eb46d1280d0f1b.stage2-web.loader.js";
 if(archivedEngines.has(requested?.version)&&config.productVersion!==requested.version){
  const base="engines/"+requested.version+"/";
  loaderUrl=base+"web.loader.js";config.productVersion=requested.version;
