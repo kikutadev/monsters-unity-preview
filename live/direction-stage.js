@@ -108,7 +108,9 @@ window.directionStage = function directionStage(root, api) {
     if(differs)line(t.map(i=>i.point),mint,2);
     const first=base[0],last=base.at(-1),close=dist(first,last)<23;
     circle(first,4,source,false);circle(last,4,source);
-    label(first,"始",source,close?-19:-12);label(last,"終",source,close?17:-12);
+    if(!s.quietAnnotations||s.mode==="path"){
+      label(first,"始",source,close?-19:-12);label(last,"終",source,close?17:-12);
+    }
     // Dots use equal intervals even if playback was sampled irregularly.
     const start=t[0].us, end=t.at(-1).us, interval=Math.max(40000,(end-start)/40);
     let j=1,prev=t[0].point;
@@ -158,7 +160,7 @@ window.directionStage = function directionStage(root, api) {
         line([a,b],amber,2);circle(a,7,amber,false);
         label(a,'🔒',amber,10);
       }
-      if(item.type==='note'&&(q||!item.part)) {
+      if(!s.quietAnnotations&&item.type==='note'&&(q||!item.part)) {
         const a=q?actual(q):pos(w/2,0),color=item.kind==='残す'?mint:amber;
         const b=label(a,item.kind+'　'+item.text,color,20+note++*24);
         if(q){line([b,a],color);arrow(b,a,color)}
@@ -179,7 +181,7 @@ window.directionStage = function directionStage(root, api) {
       else for(const d of [pos(1,0),pos(-1,0),pos(0,1),pos(0,-1)])
         line([plus(a,scale(d,10)),plus(a,scale(d,21))],mint,2);
     }
-    label(a,p.label+(p.limited?'　可動限界':''),p.limited?amber:mint,edit?-49:-36);
+    if(!s.quietAnnotations)label(a,p.label+(p.limited?'　可動限界':''),p.limited?amber:mint,edit?-49:-36);
   }
 
   function canEdit(s,p) {

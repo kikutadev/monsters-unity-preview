@@ -289,6 +289,13 @@ window.directionTime = (() => {
         if (!parts.has(i.part)) parts.set(i.part,[]);
         parts.get(i.part).push(i);
       }
+      if (api.s.trackParts) {
+        const points=frame?.points??[];
+        for(const test of [/^頭$/, /胸/, /翼/, /足|脚/]){
+          const p=points.find(q=>test.test(q.label));
+          if(p&&!parts.has(p.id))parts.set(p.id,[]);
+        }
+      }
       const scroll = rows.scrollTop;
       rows.replaceChildren();
       for (const [part,items] of parts) {
@@ -350,6 +357,7 @@ window.directionTime = (() => {
         mark.setAttribute("aria-pressed",on);
       }
     }
+    let previousTracks="";
     function render() {
       const s = api.s;
       if (drag && s.doc!==drag.doc) cancel();
@@ -360,8 +368,11 @@ window.directionTime = (() => {
       const redraw = lastGrid!==grid || s.active!==lastActive || !s.playing;
       lastActive=s.active;
       const changed = s.doc!==lastDoc || s.selected!==lastPart || target!==lastTarget || writable!==lastWritable;
-      if (changed) rebuildRows();
+      const visibleTracks=s.trackParts?String(s.frame.points?.length??0):"";
+      if (changed||visibleTracks!==previousTracks) rebuildRows();
+      previousTracks=visibleTracks;
       if (lastGrid!==grid) {
+        ruler.dataset.startUs=a;ruler.dataset.endUs=b;
         const interval = (b-a)/Math.max(1,Math.min(20,Math.floor(ruler.clientWidth/68)));
         const unit = 10**Math.floor(Math.log10(interval));
         const step = [1,2,5,10].find(n=>n*unit >= interval)*unit;
@@ -383,7 +394,7 @@ window.directionTime = (() => {
       root.style.setProperty("--now",pos<0||pos>100?"-100vw":pos+"%");
       const setNumber = (key,us) => {
         const input=el(key);
-        if (document.activeElement!==input) input.value=+(us/1e6).toFixed(4);
+        if (document.activeElement!==input) input.value=s.quietAnnotations?sec(us):+(us/1e6).toFixed(4);
         input.max=sec(s.duration);
       };
       setNumber("us",s.us);

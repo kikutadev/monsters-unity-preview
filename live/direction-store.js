@@ -225,7 +225,7 @@ window.directionStore = function (api, source) {
   }
   window.addEventListener("beforeunload",guard);
   function safeToLeave() {
-    return !dirty || window.confirm("未共有の指示があります。この画面を閉じると消える可能性があります。閉じますか？");
+    return !dirty || window.confirm(synced?"未共有の指示があります。この画面を閉じると消える可能性があります。閉じますか？":"ブラウザに保存できていない指示があります。閉じますか？");
   }
   function save() {
     if (closed) return;
@@ -238,7 +238,7 @@ window.directionStore = function (api, source) {
       api.status("");
       return true;
     } catch {
-      const warning = "指示を保持できません。共有されるまで画面を開いたままにしてください。";
+      const warning = synced?"指示を保持できません。共有されるまで画面を開いたままにしてください。":"指示をこのブラウザに保存できません。本文をコピーしてから閉じてください。";
       if (!dirty) api.message(warning);
       dirty = true;
       if(raw!==base)synced?.save(base,raw);

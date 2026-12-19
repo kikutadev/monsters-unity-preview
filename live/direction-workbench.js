@@ -59,7 +59,7 @@ window.openDirectionWorkbench = ({target=null,entry=null,readOnly=false,onClose,
   const bottom=panel("dTime"), toast=panel("dToast");toast.hidden=true;
   const name=state.specimen+" ／ "+$("clip").selectedOptions[0].text;
   $("dName").textContent=name;
-  let overlay,timeline,store,seq=0,accepted=0,closed=false,raf,last,toastId,scheduled=false;
+  let presentation,overlay,timeline,store,seq=0,accepted=0,closed=false,raf,last,toastId,scheduled=false;
   let frames=[],sampleId=0,sampleKey="",preview=null,previewBase,previewSamples,watch,rangeNote=false,armPending=false;
   let undo=[],redo=[],revision=0,listed,listedActive,bounds="",pendingKey=null;
   let noteAnchor=null,typing=false,composing=false;
@@ -147,7 +147,7 @@ window.openDirectionWorkbench = ({target=null,entry=null,readOnly=false,onClose,
     const changed=!hasTarget||part!==s.selected;
     if(changed){flushComposition();overlay.cancel();s.mode="view";s.trail=true;preview=null;armPending=false;}
     hasTarget=true;
-    s.selected=part||"";s.active=id||"";s.playing=false;
+    s.selected=part||"";s.active=id||"";s.playing=false;presentation?.picked();
     if(!joint()?.rotatable)s.rotate=false;
     const e=current();
     if(e){showEntry(e,false);return;}
@@ -376,7 +376,7 @@ window.openDirectionWorkbench = ({target=null,entry=null,readOnly=false,onClose,
     $("dScreenMark").hidden=!mark;
     if(screenMarks)screenMarks.show(mark??null,mark?{part:s.selected,label:p?.label,from:e.us,to:e.end,frame:s.frame,view:s.view,
       restoreView:shot=>update({view:{...s.view,...shot},us:e.us,playing:false}),visible:!s.playing&&s.us>=e.us&&s.us<=e.end}:null);
-    timeline?.render();overlay?.render();
+    timeline?.render();overlay?.render();presentation?.render();
   }
   function act(id,fn){$("d"+id).onclick=fn}
   function view(patch){update({view:{...s.view,...patch}})}
@@ -493,7 +493,7 @@ window.openDirectionWorkbench = ({target=null,entry=null,readOnly=false,onClose,
     flushComposition();
     if(store&&!store.destroy())return false;
     closed=true;cancelAnimationFrame(raf);clearTimeout(toastId);controller.abort();
-    observer.disconnect();timeline.destroy();overlay.destroy();
+    observer.disconnect();presentation?.destroy();timeline.destroy();overlay.destroy();
     screenMarks?.cancel();screenMarks?.destroy?.();sharedHome.append(shared);
     nodes.forEach(n=>n.remove());
     delete window.onLFDirection;delete window.onLFSamples;delete window.onLFPick;
@@ -520,6 +520,8 @@ window.openDirectionWorkbench = ({target=null,entry=null,readOnly=false,onClose,
   overlay=window.directionStage(surface,api);timeline=window.directionTime(bottom,api);
   const screenMarks=window.directionMarks?.attach({panel:$("dScreenMark"),stage:surface,canvas:surface,onChange(){}});
   $("dScreenMark").classList.add("stored-screen-mark");
+  presentation=window.directionPresentation?.mount({api,stage,surface,detail,source,
+    initialCycle:!entry&&initial.time==null&&!requested,showEntry,copyOriginalUrl});
   render();request();raf=requestAnimationFrame(tick);
   return {exit,showEntry,refreshView:request,notify:message,selectTarget:select,escape(){
     if(s.mode!=="view"||overlay.pending){tool("view");return true;}
